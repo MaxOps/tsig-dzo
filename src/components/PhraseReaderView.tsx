@@ -524,7 +524,7 @@ export function PhraseReaderView({
         )}
       </form>
 
-      {/* English Explained Panel (Dharmamitra, Tibetan -> English only) */}
+      {/* English Explained Panel (Dharmamitra) */}
       {(explaining || explainError || explainResult) && (
         <section
           aria-label="English Explained translation"
@@ -535,9 +535,6 @@ export function PhraseReaderView({
               <BookOpenText className="w-3.5 h-3.5 text-[#8B261D] dark:text-[#E28376]" />
               <span className="font-medium text-[#1C1917] dark:text-[#F2EFE9]">
                 English Explained
-              </span>
-              <span className="text-[#6E655D] dark:text-[#A8A095]">
-                · English only (no Sanskrit or Chinese)
               </span>
             </div>
             <div className="flex items-center gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
@@ -566,7 +563,7 @@ export function PhraseReaderView({
             {explaining && !explainResult && (
               <div className="flex items-center gap-2.5 text-sm text-[#6E655D] dark:text-[#A8A095] py-2">
                 <Loader2 className="w-4 h-4 animate-spin text-[#8B261D] dark:text-[#E28376]" />
-                <span>Requesting an English-only explanation from Dharmamitra…</span>
+                <span>Requesting an explanation from Dharmamitra…</span>
               </div>
             )}
 

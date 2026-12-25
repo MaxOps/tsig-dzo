@@ -7,7 +7,6 @@ import type {
   LexiconMeta,
   SavedBookmark,
   ScriptDisplay,
-  SearchMode,
   SearchResponse,
 } from './types';
 import {formatCompactSource, stripMarkupForExport} from './lib/textParser';
@@ -40,7 +39,6 @@ export default function App() {
   // Search state
   const [query, setQuery] = useState('');
   const [dictFilter, setDictFilter] = useState<DictFilter>('all');
-  const [searchMode, setSearchMode] = useState<SearchMode>('auto');
   const [searchData, setSearchData] = useState<SearchResponse | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -57,6 +55,9 @@ export default function App() {
   const [recentTerms, setRecentTerms] = useState<string[]>(() => loadRecentTerms());
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const entryRequestIdRef = useRef(0);
+  const currentEntryWylieRef = useRef<string | null>(null);
+  const hadQueryRef = useRef(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -99,27 +100,37 @@ export default function App() {
   }, []);
 
   const fetchEntry = useCallback(async (wylie: string) => {
+    const reqId = ++entryRequestIdRef.current;
     setLoadingEntry(true);
     setEntryError(null);
     setMissingTerm(null);
     try {
       const resp = await fetch(`/api/entry?wylie=${encodeURIComponent(wylie)}`);
+      if (reqId !== entryRequestIdRef.current) return;
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
+        if (reqId !== entryRequestIdRef.current) return;
+        currentEntryWylieRef.current = null;
         setEntry(null);
         setMissingTerm(err.wylie || wylie);
-        setEntryError(err.error || 'No exact entry found in Rangjung Yeshe or Ives Waldo.');
+        setEntryError(err.error || 'No exact entry found in Rangjung Yeshe, Ives Waldo, or 84000.');
       } else {
         const data: EntryDetail = await resp.json();
+        if (reqId !== entryRequestIdRef.current) return;
+        currentEntryWylieRef.current = data.wylie;
         setEntry(data);
         setRecentTerms((prev) => [data.wylie, ...prev.filter((t) => t !== data.wylie)].slice(0, 12));
       }
     } catch {
+      if (reqId !== entryRequestIdRef.current) return;
+      currentEntryWylieRef.current = null;
       setEntry(null);
       setMissingTerm(wylie);
       setEntryError('Could not reach the dictionary server.');
     } finally {
-      setLoadingEntry(false);
+      if (reqId === entryRequestIdRef.current) {
+        setLoadingEntry(false);
+      }
     }
   }, []);
 
@@ -157,8 +168,19 @@ export default function App() {
     if (!trimmed) {
       setSearchData(null);
       setSearching(false);
+      if (hadQueryRef.current) {
+        hadQueryRef.current = false;
+        entryRequestIdRef.current++;
+        currentEntryWylieRef.current = null;
+        setEntry(null);
+        setEntryError(null);
+        setMissingTerm(null);
+        setLoadingEntry(false);
+      }
       return;
     }
+
+    hadQueryRef.current = true;
 
     const controller = new AbortController();
     setSearching(true);
@@ -166,7 +188,7 @@ export default function App() {
       try {
         const params = new URLSearchParams({
           q: trimmed,
-          mode: searchMode,
+          mode: 'auto',
           dict: dictFilter,
           limit: '50',
         });
@@ -175,12 +197,19 @@ export default function App() {
         });
         if (resp.ok) {
           const data: SearchResponse = await resp.json();
+          if (controller.signal.aborted) return;
           setSearchData(data);
+          const first = data.results[0];
+          if (first && first.wylie !== currentEntryWylieRef.current) {
+            void fetchEntry(first.wylie);
+          }
         }
       } catch {
         // Request aborted
       } finally {
-        setSearching(false);
+        if (!controller.signal.aborted) {
+          setSearching(false);
+        }
       }
     }, 140);
 
@@ -188,7 +217,7 @@ export default function App() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, searchMode, dictFilter]);
+  }, [query, dictFilter, fetchEntry]);
 
   // Keyboard shortcut: "/" focuses search input
   useEffect(() => {
@@ -414,36 +443,6 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-
-                  {/* Search Mode Selector */}
-                  <div
-                    role="tablist"
-                    aria-label="Search mode"
-                    className="flex items-center gap-1 p-1 bg-[#F2EFE9] dark:bg-[#1E1B18] rounded-md"
-                  >
-                    {(
-                      [
-                        {id: 'auto', label: 'Auto'},
-                        {id: 'wylie', label: 'Wylie'},
-                        {id: 'english', label: 'English'},
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={searchMode === opt.id}
-                        onClick={() => setSearchMode(opt.id)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          searchMode === opt.id
-                            ? 'bg-white dark:bg-[#2A2622] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
-                            : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 {/* Display Preferences: Script Mode + Reading Theme */}
@@ -526,29 +525,11 @@ export default function App() {
                             } · ${searchData.detectedMode}`
                           : 'Waiting…'}
                       </span>
-                      {searchData && searchMode === 'auto' && searchData.detectedMode === 'wylie' && (
-                        <button
-                          type="button"
-                          onClick={() => setSearchMode('english')}
-                          className="text-[#8B261D] dark:text-[#E28376] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          Search English
-                        </button>
-                      )}
-                      {searchData && searchMode === 'auto' && searchData.detectedMode === 'english' && (
-                        <button
-                          type="button"
-                          onClick={() => setSearchMode('wylie')}
-                          className="text-[#8B261D] dark:text-[#E28376] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          Search Wylie
-                        </button>
-                      )}
                     </div>
 
                     {searchData && searchData.results.length === 0 && !searching && (
                       <div className="py-8 text-xs text-[#6E655D] dark:text-[#A8A095] leading-relaxed">
-                        No headwords matched <span className="font-medium text-[#1C1917] dark:text-[#F2EFE9]">{query}</span> under the current filter. Try switching to All Sources or English mode.
+                        No headwords matched <span className="font-medium text-[#1C1917] dark:text-[#F2EFE9]">{query}</span> under the current filter. Try switching to All Sources or adjusting your search term.
                       </div>
                     )}
 
@@ -608,63 +589,7 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="space-y-7">
-                    <div>
-                      <h2 className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2.5 mb-1 border-b border-stone-200/80 dark:border-stone-800/80">
-                        Foundational terms
-                      </h2>
-                      <ul className="divide-y divide-stone-200/70 dark:divide-stone-800/70">
-                        {(meta?.featured ?? []).map((item) => {
-                          const active = entry?.wylie === item.wylie;
-                          return (
-                            <li key={item.wylie}>
-                              <button
-                                type="button"
-                                onClick={() => selectTerm(item.wylie)}
-                                className={`w-full text-left py-2.5 px-2.5 -mx-1 rounded transition-colors cursor-pointer ${
-                                  active
-                                    ? 'bg-[#8B261D]/7 dark:bg-[#D97062]/14'
-                                    : 'hover:bg-stone-100/80 dark:hover:bg-stone-800/45'
-                                }`}
-                              >
-                                <div className="flex items-baseline justify-between gap-2">
-                                  {scriptDisplay !== 'wylie' && item.tibetan ? (
-                                    <span
-                                      className={`font-tibetan text-[16px] leading-snug truncate ${
-                                        active
-                                          ? 'text-[#8B261D] dark:text-[#E28376]'
-                                          : 'text-[#1C1917] dark:text-[#F2EFE9]'
-                                      }`}
-                                    >
-                                      {item.tibetan}
-                                    </span>
-                                  ) : (
-                                    <span
-                                      className={`font-display text-lg font-medium truncate ${
-                                        active
-                                          ? 'text-[#8B261D] dark:text-[#E28376]'
-                                          : 'text-[#1C1917] dark:text-[#F2EFE9]'
-                                      }`}
-                                    >
-                                      {item.wylie}
-                                    </span>
-                                  )}
-                                  <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                                    {formatCompactSource(item.inRy, item.inIw, item.in84000)}
-                                  </span>
-                                </div>
-                                {scriptDisplay === 'both' && (
-                                  <p className="text-xs text-[#6E655D] dark:text-[#A8A095] truncate">
-                                    {item.wylie}
-                                  </p>
-                                )}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-
-                    {recentTerms.length > 1 && (
+                    {recentTerms.length > 0 ? (
                       <div>
                         <h2 className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2 mb-2 border-b border-stone-200/80 dark:border-stone-800/80">
                           Recently viewed
@@ -682,6 +607,10 @@ export default function App() {
                           ))}
                         </div>
                       </div>
+                    ) : (
+                      <p className="py-2 text-xs text-[#6E655D] dark:text-[#A8A095]">
+                        Start typing above to search Tibetan, Wylie, or English.
+                      </p>
                     )}
                   </div>
                 )}

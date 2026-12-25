@@ -83,8 +83,8 @@ export function EntryCanvas({
           {missingTerm || 'No matching headword'}
         </h2>
         <p className="text-sm text-[#6E655D] dark:text-[#A8A095] max-w-lg leading-relaxed">
-          {error} Try searching in English mode or checking Wylie spelling (for example,
-          aspiration, prefix letters, or apostrophe for <span className="font-mono-ref">'a</span>).
+          {error} Try checking your spelling (for example, aspiration, prefix letters, or
+          apostrophe for <span className="font-mono-ref">'a</span>).
         </p>
       </article>
     );

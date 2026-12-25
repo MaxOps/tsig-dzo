@@ -86,13 +86,10 @@ const CROSS_REF_REGEX = /\{([^}]+)\}/g;
 
 const DHARMAMITRA_TRANSLATE_URL =
   'https://dharmamitra.org/api-search/cat-translate/v1/translate';
-const ENGLISH_ONLY_STYLE_INSTRUCTION =
-  'Provide a clear, plain English translation followed by a brief English-only explanation of key terms and grammar. Write strictly in English. Do not include any Sanskrit, Pali, or Chinese words, transliterations, diacritics, or scripts (such as Skt., Ch., Pāli, Devanagari, or IAST).';
+const EXPLAIN_STYLE_INSTRUCTION =
+  'Provide a clear English translation followed by a brief explanation of key terms and grammar.';
 
-const NON_TIBETAN_SCRIPT_REGEX =
-  /[\u0900-\u097F\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
-const IAST_DIACRITIC_REGEX = /[āīūṛṝḷḹēōṃḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ]/;
-const LANG_LABEL_REGEX = /\b(?:skt\.?|sanskrit|p[aā]li|ch\.?|chin\.?|chinese)\b/i;
+const CJK_SCRIPT_REGEX = /[\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
 
 interface CachedExplainPayload {
   tibetan: string;
@@ -106,54 +103,15 @@ interface CachedExplainPayload {
 
 const explainCache = new Map<string, CachedExplainPayload>();
 
-function stripNonTibetanScripts(raw: string): string {
-  return raw
-    .replace(/[\u0900-\u097F\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function stripNonEnglishOutput(raw: string): string {
+function sanitizeExplainOutput(raw: string): string {
   let text = raw.replace(/\r/g, '');
 
-  // Unwrap markdown links so external Sanskrit/Chinese dictionary URLs are never rendered
-  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/gi, (_m, label: string, url: string) => {
-    if (/(?:buddhism-dict|ddbuddhism|sanskrit|monier|apte|dharmamitra\.org)/i.test(url)) {
-      return label;
-    }
-    return label;
-  });
+  // Unwrap markdown links so raw external URLs are rendered cleanly as text
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/gi, (_m, label: string) => label);
 
-  // Remove parentheticals containing Sanskrit/Pali/Chinese labels, CJK/Devanagari scripts, or IAST diacritics
-  text = text.replace(/\([^()]*\)/g, (group) => {
-    if (
-      NON_TIBETAN_SCRIPT_REGEX.test(group) ||
-      IAST_DIACRITIC_REGEX.test(group) ||
-      LANG_LABEL_REGEX.test(group)
-    ) {
-      return '';
-    }
-    return group;
-  });
-
-  // Remove inline Devanagari/CJK characters
-  text = text.replace(
-    /[\u0900-\u097F\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+/g,
-    ''
-  );
-
-  // Drop lines explicitly prefixed with Sanskrit/Pali/Chinese gloss labels
-  const cleanedLines = text
+  return text
     .split('\n')
-    .filter((line) => !/^\s*[-*•]?\s*\*{0,2}(?:skt\.?|sanskrit|p[aā]li|chinese|ch\.?)\s*[:\-]/i.test(line))
-    .map((line) =>
-      line
-        .replace(/\(\s*[,;:/\s-]*\)/g, '')
-        .replace(/[ \t]{2,}/g, ' ')
-        .trimEnd()
-    );
-
-  return cleanedLines
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trimEnd())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -1200,26 +1158,23 @@ async function startServer() {
       res.status(400).json({error: 'Passage exceeds the 1,500-character limit.'});
       return;
     }
-    if (NON_TIBETAN_SCRIPT_REGEX.test(rawText) && !TIBETAN_REGEX.test(rawText)) {
+    if (CJK_SCRIPT_REGEX.test(rawText) && !TIBETAN_REGEX.test(rawText)) {
       res.status(400).json({
         error: 'Only Tibetan Unicode or Wylie input is supported for English Explained mode.',
       });
       return;
     }
 
-    const sanitizedInput = stripNonTibetanScripts(rawText);
-    const isTibetan = TIBETAN_REGEX.test(sanitizedInput);
-    const tibetanText = isTibetan ? sanitizedInput : toTibetan(sanitizedInput);
-    const wylieText = isTibetan ? toWylieFromInput(sanitizedInput) : cleanWylieKey(sanitizedInput);
+    const isTibetan = TIBETAN_REGEX.test(rawText);
+    const tibetanText = isTibetan ? rawText : toTibetan(rawText);
+    const wylieText = isTibetan ? toWylieFromInput(rawText) : cleanWylieKey(rawText);
 
     if (!tibetanText) {
       res.status(400).json({error: 'Could not interpret the passage as Tibetan or Wylie.'});
       return;
     }
 
-    const safeContext = rawContext
-      ? stripNonEnglishOutput(rawContext).slice(0, 600)
-      : '';
+    const safeContext = rawContext ? rawContext.slice(0, 600) : '';
     const cacheKey = `${tibetanText}||${safeContext}`;
     const cached = explainCache.get(cacheKey);
     if (cached) {
@@ -1244,7 +1199,7 @@ async function startServer() {
           focus: 'tibetan',
           target_language: 'english',
           context: safeContext,
-          style_instruction: ENGLISH_ONLY_STYLE_INSTRUCTION,
+          style_instruction: EXPLAIN_STYLE_INSTRUCTION,
         }),
         signal: controller.signal,
       });
@@ -1270,7 +1225,7 @@ async function startServer() {
         return;
       }
 
-      const cleaned = stripNonEnglishOutput(rawTranslation);
+      const cleaned = sanitizeExplainOutput(rawTranslation);
       const {translation, explanation} = splitExplainSections(cleaned);
       const payload = {
         tibetan: tibetanText,

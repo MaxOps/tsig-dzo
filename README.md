@@ -54,7 +54,7 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 
 - Press **`/`** anywhere outside an input field to jump to the search bar.
 - Enter **Wylie** (e.g., `rig pa`, `rdzogs pa chen po`), **Tibetan Unicode** (e.g., `སྟོང་པ་ཉིད`), or **English** (e.g., `emptiness`, `compassion`).
-- Use the **source filter** (`All Sources`, `In All 3`, `Rangjung Yeshe`, `Ives Waldo`, `84000`) and **search mode** (`Auto`, `Wylie`, `English`) tabs to narrow results.
+- Use the **source filter** (`All Sources`, `In All 3`, `Rangjung Yeshe`, `Ives Waldo`, `84000`) tabs to narrow results; input type (Tibetan, Wylie, or English) is detected automatically.
 - Toggle **Script display** (`Both`, `Tibetan`, `Wylie`) and **Light / Dark reading mode** from the toolbar.
 
 ### Reading & Cross-References
@@ -70,7 +70,7 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 - Use the lexicon scope chips (**All**, **Rangjung Yeshe**, **Ives Waldo**, **84000**) to select all, any single dictionary, or any combination.
 - The server splits clauses on shad/punctuation and runs **greedy longest-match segmentation** (up to 7 syllables per compound) against the selected lexicons.
 - Click any matched segment to inspect its full entries below, or click **Open in Dictionary** to continue browsing there.
-- Click **English Explained** to request a Tibetan-to-English-only translation and key-term breakdown via Dharmamitra's public API (Sanskrit, Pāli, and Chinese terms/scripts are excluded and filtered out; italicized Wylie terms matching your segmented passage link straight back to your local entries).
+- Click **English Explained** to request a translation and key-term breakdown via Dharmamitra's public API (italicized Wylie terms matching your segmented passage link straight back to your local entries).
 
 ### Browse & Saved Glossary
 
@@ -88,7 +88,7 @@ All endpoints are served by `server.ts`:
 | `GET /api/entry?wylie=` | Returns full RY, IW & 84000 definitions, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
 | `GET /api/analyze?text=&dicts=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`) |
 | `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
-| `POST /api/explain` | Proxies Dharmamitra's public translation API for Tibetan-to-English-only explanations (strips Sanskrit, Pāli, and Chinese scripts/labels; requires no API key) |
+| `POST /api/explain` | Proxies Dharmamitra's public translation API for passage translations and key-term explanations (requires no API key) |
 
 ## Deploying to Cloudflare Workers + D1 (Free Tier)
 
@@ -138,6 +138,6 @@ Both dictionaries use Christian Steinert's UTF-8 pipe-delimited format (`wylie|d
 - **84000 Glossary** — from *84000: Translating the Words of the Buddha*, including authority types (`term`, `person`, `place`, `text`), Sanskrit equivalents, synonyms, and links to original authority entries.
 - Raw pipe-delimited source editions sourced from Christian Steinert's open-source repository: [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary).
 - Wylie / Tibetan Unicode conversion powered by [`tibetan-ewts-converter`](https://github.com/rogerespel/ewts-js).
-- Optional **English Explained** mode powered by [Dharmamitra](https://dharmamitra.org)'s public translation API (Tibetan → English only).
+- Optional **English Explained** mode powered by [Dharmamitra](https://dharmamitra.org)'s public translation API.
 
 Copyright of each dictionary remains with its respective authors and editors.

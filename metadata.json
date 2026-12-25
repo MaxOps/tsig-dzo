@@ -1,0 +1,6 @@
+{
+  "name": "Tsig Dzöd",
+  "description": "Tibetan-English dictionary workbench featuring the complete Rangjung Yeshe and Ives Waldo lexicons with live Wylie and Unicode script lookup, inline cross-references, phrase segmentation, and side-by-side comparison.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

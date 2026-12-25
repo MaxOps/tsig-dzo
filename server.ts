@@ -84,6 +84,114 @@ const unicodeCache = new Map<string, string>();
 const TIBETAN_REGEX = /[\u0F00-\u0FFF]/;
 const CROSS_REF_REGEX = /\{([^}]+)\}/g;
 
+const DHARMAMITRA_TRANSLATE_URL =
+  'https://dharmamitra.org/api-search/cat-translate/v1/translate';
+const ENGLISH_ONLY_STYLE_INSTRUCTION =
+  'Provide a clear, plain English translation followed by a brief English-only explanation of key terms and grammar. Write strictly in English. Do not include any Sanskrit, Pali, or Chinese words, transliterations, diacritics, or scripts (such as Skt., Ch., Pāli, Devanagari, or IAST).';
+
+const NON_TIBETAN_SCRIPT_REGEX =
+  /[\u0900-\u097F\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+const IAST_DIACRITIC_REGEX = /[āīūṛṝḷḹēōṃḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ]/;
+const LANG_LABEL_REGEX = /\b(?:skt\.?|sanskrit|p[aā]li|ch\.?|chin\.?|chinese)\b/i;
+
+interface CachedExplainPayload {
+  tibetan: string;
+  wylie: string;
+  translation: string;
+  explanation: string;
+  rawText: string;
+  source: 'dharmamitra';
+  cached: boolean;
+}
+
+const explainCache = new Map<string, CachedExplainPayload>();
+
+function stripNonTibetanScripts(raw: string): string {
+  return raw
+    .replace(/[\u0900-\u097F\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripNonEnglishOutput(raw: string): string {
+  let text = raw.replace(/\r/g, '');
+
+  // Unwrap markdown links so external Sanskrit/Chinese dictionary URLs are never rendered
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/gi, (_m, label: string, url: string) => {
+    if (/(?:buddhism-dict|ddbuddhism|sanskrit|monier|apte|dharmamitra\.org)/i.test(url)) {
+      return label;
+    }
+    return label;
+  });
+
+  // Remove parentheticals containing Sanskrit/Pali/Chinese labels, CJK/Devanagari scripts, or IAST diacritics
+  text = text.replace(/\([^()]*\)/g, (group) => {
+    if (
+      NON_TIBETAN_SCRIPT_REGEX.test(group) ||
+      IAST_DIACRITIC_REGEX.test(group) ||
+      LANG_LABEL_REGEX.test(group)
+    ) {
+      return '';
+    }
+    return group;
+  });
+
+  // Remove inline Devanagari/CJK characters
+  text = text.replace(
+    /[\u0900-\u097F\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+/g,
+    ''
+  );
+
+  // Drop lines explicitly prefixed with Sanskrit/Pali/Chinese gloss labels
+  const cleanedLines = text
+    .split('\n')
+    .filter((line) => !/^\s*[-*•]?\s*\*{0,2}(?:skt\.?|sanskrit|p[aā]li|chinese|ch\.?)\s*[:\-]/i.test(line))
+    .map((line) =>
+      line
+        .replace(/\(\s*[,;:/\s-]*\)/g, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trimEnd()
+    );
+
+  return cleanedLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+const EXPLAIN_HEADING_LINE_REGEX =
+  /^\s*(?:#{1,6}\s*|\*{1,2}\s*)?(?:terminology(?:\s+and\s+grammar)?|explanation(?:\s+of\s+(?:key\s+)?terms(?:\s+and\s+grammar)?)?|(?:key\s+)?terms(?:\s+and\s+grammar)?|grammar(?:\s+(?:notes?|explanation|breakdown))?|breakdown|notes?)\s*[:.]?\s*\*{0,2}\s*$/i;
+
+function splitExplainSections(cleaned: string): {translation: string; explanation: string} {
+  let translation = cleaned;
+  let explanation = '';
+
+  const hrMatch = cleaned.split(/\n\s*(?:\*{3,}|-{3,}|_{3,})\s*\n/);
+  if (hrMatch.length >= 2) {
+    translation = hrMatch[0].trim();
+    explanation = hrMatch.slice(1).join('\n\n').trim();
+  } else {
+    const headingMatch = cleaned.match(
+      /\n\s*(?:#{1,6}\s*)?\*{0,2}(?:Terminology|Explanation|Key Terms|Terms and Grammar|Breakdown|Grammar|Notes?)\b/i
+    );
+    if (headingMatch && headingMatch.index !== undefined && headingMatch.index > 0) {
+      translation = cleaned.slice(0, headingMatch.index).trim();
+      explanation = cleaned.slice(headingMatch.index).trim();
+    }
+  }
+
+  if (explanation) {
+    explanation = explanation
+      .split('\n')
+      .filter((line) => !EXPLAIN_HEADING_LINE_REGEX.test(line))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  return {translation, explanation};
+}
+
 const FEATURED_WYLIE_TERMS = [
   'rig pa',
   'stong pa nyid',
@@ -1078,6 +1186,117 @@ async function startServer() {
     }
     const sources = parseActiveDicts(String(req.query.dicts ?? ''));
     res.json(analyzePhrase(text, sources));
+  });
+
+  app.post('/api/explain', async (req, res) => {
+    const rawText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const rawContext = typeof req.body?.context === 'string' ? req.body.context.trim() : '';
+
+    if (!rawText) {
+      res.status(400).json({error: 'Enter a Tibetan or Wylie passage to explain.'});
+      return;
+    }
+    if (rawText.length > 1500) {
+      res.status(400).json({error: 'Passage exceeds the 1,500-character limit.'});
+      return;
+    }
+    if (NON_TIBETAN_SCRIPT_REGEX.test(rawText) && !TIBETAN_REGEX.test(rawText)) {
+      res.status(400).json({
+        error: 'Only Tibetan Unicode or Wylie input is supported for English Explained mode.',
+      });
+      return;
+    }
+
+    const sanitizedInput = stripNonTibetanScripts(rawText);
+    const isTibetan = TIBETAN_REGEX.test(sanitizedInput);
+    const tibetanText = isTibetan ? sanitizedInput : toTibetan(sanitizedInput);
+    const wylieText = isTibetan ? toWylieFromInput(sanitizedInput) : cleanWylieKey(sanitizedInput);
+
+    if (!tibetanText) {
+      res.status(400).json({error: 'Could not interpret the passage as Tibetan or Wylie.'});
+      return;
+    }
+
+    const safeContext = rawContext
+      ? stripNonEnglishOutput(rawContext).slice(0, 600)
+      : '';
+    const cacheKey = `${tibetanText}||${safeContext}`;
+    const cached = explainCache.get(cacheKey);
+    if (cached) {
+      res.json({...cached, cached: true});
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    try {
+      const upstream = await fetch(DHARMAMITRA_TRANSLATE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          input_tibetan: tibetanText,
+          input_chinese: '',
+          input_pali: '',
+          input_sanskrit: '',
+          focus: 'tibetan',
+          target_language: 'english',
+          context: safeContext,
+          style_instruction: ENGLISH_ONLY_STYLE_INSTRUCTION,
+        }),
+        signal: controller.signal,
+      });
+
+      if (upstream.status === 429) {
+        res.status(429).json({
+          error:
+            'Dharmamitra’s public rate limit was reached (about 10 requests/minute). Please wait a moment and try again.',
+        });
+        return;
+      }
+      if (!upstream.ok) {
+        res.status(502).json({
+          error: `Dharmamitra explanation service returned status ${upstream.status}.`,
+        });
+        return;
+      }
+
+      const data = (await upstream.json()) as {translation?: string};
+      const rawTranslation = typeof data?.translation === 'string' ? data.translation : '';
+      if (!rawTranslation.trim()) {
+        res.status(502).json({error: 'Dharmamitra returned an empty explanation.'});
+        return;
+      }
+
+      const cleaned = stripNonEnglishOutput(rawTranslation);
+      const {translation, explanation} = splitExplainSections(cleaned);
+      const payload = {
+        tibetan: tibetanText,
+        wylie: wylieText,
+        translation,
+        explanation,
+        rawText: cleaned,
+        source: 'dharmamitra' as const,
+        cached: false,
+      };
+
+      if (explainCache.size >= 80) {
+        const oldestKey = explainCache.keys().next().value;
+        if (oldestKey !== undefined) explainCache.delete(oldestKey);
+      }
+      explainCache.set(cacheKey, payload);
+      res.json(payload);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        res.status(504).json({error: 'The explanation request timed out. Please try again.'});
+        return;
+      }
+      res.status(502).json({error: 'Could not reach Dharmamitra’s public explanation service.'});
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   const isProd = process.env.NODE_ENV === 'production';

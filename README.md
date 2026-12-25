@@ -70,6 +70,7 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 - Use the lexicon scope chips (**All**, **Rangjung Yeshe**, **Ives Waldo**, **84000**) to select all, any single dictionary, or any combination.
 - The server splits clauses on shad/punctuation and runs **greedy longest-match segmentation** (up to 7 syllables per compound) against the selected lexicons.
 - Click any matched segment to inspect its full entries below, or click **Open in Dictionary** to continue browsing there.
+- Click **English Explained** to request a Tibetan-to-English-only translation and key-term breakdown via Dharmamitra's public API (Sanskrit, Pāli, and Chinese terms/scripts are excluded and filtered out; italicized Wylie terms matching your segmented passage link straight back to your local entries).
 
 ### Browse & Saved Glossary
 
@@ -87,6 +88,7 @@ All endpoints are served by `server.ts`:
 | `GET /api/entry?wylie=` | Returns full RY, IW & 84000 definitions, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
 | `GET /api/analyze?text=&dicts=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`) |
 | `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
+| `POST /api/explain` | Proxies Dharmamitra's public translation API for Tibetan-to-English-only explanations (strips Sanskrit, Pāli, and Chinese scripts/labels; requires no API key) |
 
 ## Deploying to Cloudflare Workers + D1 (Free Tier)
 
@@ -94,7 +96,7 @@ For a strict hard **$0** free-tier cap (no surprise overage billing), deploy the
 
 - `wrangler.toml` — configures Workers Static Assets (`./dist`), SPA routing, and the `DB` D1 binding
 - `cloudflare/schema.sql` — creates the indexed `entries` table and `entries_fts` (FTS5) virtual table (~145 MB total once populated, well under D1's 500 MB free database limit)
-- `worker/index.ts` — implements `/api/meta`, `/api/search`, `/api/entry`, `/api/browse`, and `/api/analyze` using D1 + batched `IN (...)` queries
+- `worker/index.ts` — implements `/api/meta`, `/api/search`, `/api/entry`, `/api/browse`, `/api/analyze`, and `/api/explain` using D1 + batched `IN (...)` queries and outbound `fetch()`
 - `worker/meta.ts` — precomputed corpus stats and featured terms (0 D1 reads per load)
 - `scripts/build-d1-seed.ts` — builds chunked SQL seed files in `cloudflare/seed/` (~3.5 MB each) and regenerates `worker/meta.ts`
 
@@ -136,5 +138,6 @@ Both dictionaries use Christian Steinert's UTF-8 pipe-delimited format (`wylie|d
 - **84000 Glossary** — from *84000: Translating the Words of the Buddha*, including authority types (`term`, `person`, `place`, `text`), Sanskrit equivalents, synonyms, and links to original authority entries.
 - Raw pipe-delimited source editions sourced from Christian Steinert's open-source repository: [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary).
 - Wylie / Tibetan Unicode conversion powered by [`tibetan-ewts-converter`](https://github.com/rogerespel/ewts-js).
+- Optional **English Explained** mode powered by [Dharmamitra](https://dharmamitra.org)'s public translation API (Tibetan → English only).
 
 Copyright of each dictionary remains with its respective authors and editors.

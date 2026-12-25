@@ -1,6 +1,12 @@
-import {useMemo, useState} from 'react';
-import {ArrowRight, Check, RotateCcw} from 'lucide-react';
-import type {AnalysisSegment, AnalyzeResponse, EntryDetail, ScriptDisplay} from '../types';
+import {useMemo, useState, type ReactNode} from 'react';
+import {ArrowRight, BookOpenText, Check, Loader2, RefreshCw, RotateCcw} from 'lucide-react';
+import type {
+  AnalysisSegment,
+  AnalyzeResponse,
+  EntryDetail,
+  ExplainResponse,
+  ScriptDisplay,
+} from '../types';
 import {formatCompactSource} from '../lib/textParser';
 import {EntryCanvas} from './EntryCanvas';
 
@@ -56,6 +62,144 @@ interface PhraseReaderViewProps {
   onToggleBookmark: (entry: EntryDetail) => void;
 }
 
+function normalizeWylieLookup(raw: string): string {
+  return raw.trim().replace(/[/_.,;:!?]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
+}
+
+function renderInlineMarkdown(
+  text: string,
+  segmentLookup: Map<string, AnalysisSegment>,
+  onLookupTerm: (seg: AnalysisSegment | string) => void,
+  keyPrefix: string
+): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let partIdx = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      const inner = token.slice(2, -2);
+      nodes.push(
+        <strong
+          key={`${keyPrefix}-b-${partIdx++}`}
+          className="font-semibold text-[#1C1917] dark:text-[#F2EFE9]"
+        >
+          {inner}
+        </strong>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      const inner = token.slice(1, -1);
+      const norm = normalizeWylieLookup(inner);
+      const matchedSeg = segmentLookup.get(norm);
+      if (matchedSeg) {
+        nodes.push(
+          <button
+            key={`${keyPrefix}-i-${partIdx++}`}
+            type="button"
+            onClick={() => onLookupTerm(matchedSeg)}
+            title={`Look up "${matchedSeg.wylie}" in selected lexicons`}
+            className="italic text-[#8B261D] dark:text-[#E28376] underline decoration-[#8B261D]/40 dark:decoration-[#E28376]/40 decoration-dotted underline-offset-4 hover:decoration-solid transition-colors cursor-pointer"
+          >
+            {inner}
+          </button>
+        );
+      } else {
+        nodes.push(
+          <em
+            key={`${keyPrefix}-i-${partIdx++}`}
+            className="italic text-[#44403C] dark:text-[#D6CFC5]"
+          >
+            {inner}
+          </em>
+        );
+      }
+    }
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+const EXPLAIN_HEADING_REGEX =
+  /^\s*(?:#{1,6}\s*|\*{1,2}\s*)?(?:terminology(?:\s+and\s+grammar)?|explanation(?:\s+of\s+(?:key\s+)?terms(?:\s+and\s+grammar)?)?|(?:key\s+)?terms(?:\s+and\s+grammar)?|grammar(?:\s+(?:notes?|explanation|breakdown))?|breakdown|notes?)\s*[:.;]?\s*\*{0,2}\s*$/i;
+
+function renderExplainMarkdown(
+  content: string,
+  segmentLookup: Map<string, AnalysisSegment>,
+  onLookupTerm: (seg: AnalysisSegment | string) => void
+): ReactNode {
+  const rawLines = content.split('\n');
+  const items: Array<{key: string; text: string}> = [];
+
+  rawLines.forEach((rawLine, idx) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    if (/^(?:\*{3,}|-{3,}|_{3,})$/.test(line)) return;
+    if (EXPLAIN_HEADING_REGEX.test(line)) return;
+
+    const strippedHeading = line.replace(/^#{1,6}\s+/, '').trim();
+    if (EXPLAIN_HEADING_REGEX.test(strippedHeading)) return;
+
+    const bulletMatch = line.match(/^(?:[-*•]|\d+\.)\s+(.*)$/);
+    if (bulletMatch) {
+      items.push({key: `li-${idx}`, text: bulletMatch[1].trim()});
+      return;
+    }
+
+    // If a plain prose line contains multiple sentences without bullet markers, keep them as separate list items
+    if (!strippedHeading.includes('**:') && !strippedHeading.includes(':**')) {
+      const parts = strippedHeading.split(/\s+(?=[A-Z*])/);
+      const sentences: string[] = [];
+      let current = '';
+      for (const part of parts) {
+        if (!current) {
+          current = part;
+          continue;
+        }
+        const prevEndsSentence =
+          /[.!?]["')]*$/.test(current) &&
+          !/(?:\be\.g|\bi\.e|\bcf|\blit|\bvs|\betc|\bSt|\bMr|\bDr)\.$/i.test(current);
+        if (prevEndsSentence) {
+          sentences.push(current.trim());
+          current = part;
+        } else {
+          current += ' ' + part;
+        }
+      }
+      if (current.trim()) sentences.push(current.trim());
+      sentences.forEach((sentence, sIdx) => {
+        items.push({key: `li-${idx}-${sIdx}`, text: sentence});
+      });
+    } else {
+      items.push({key: `li-${idx}`, text: strippedHeading});
+    }
+  });
+
+  if (items.length === 0) return null;
+
+  return (
+    <ul className="list-disc list-outside pl-5 space-y-2.5 marker:text-[#8B261D]/65 dark:marker:text-[#E28376]/65">
+      {items.map((item) => (
+        <li
+          key={item.key}
+          className="text-[14.5px] leading-relaxed text-[#44403C] dark:text-[#D6CFC5] pl-0.5"
+        >
+          {renderInlineMarkdown(item.text, segmentLookup, onLookupTerm, item.key)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function PhraseReaderView({
   scriptDisplay,
   bookmarkedSet,
@@ -71,6 +215,9 @@ export function PhraseReaderView({
   const [loadingEntry, setLoadingEntry] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [explainResult, setExplainResult] = useState<ExplainResponse | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  const [explainError, setExplainError] = useState<string | null>(null);
 
   const allSelected = selectedDicts.length === ALL_LEXICONS.length;
 
@@ -127,6 +274,37 @@ export function PhraseReaderView({
     }
   };
 
+  const runExplain = async (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
+    setExplaining(true);
+    setExplainError(null);
+
+    if (!analysis || analysis.original.trim() !== trimmed) {
+      void runAnalysis(trimmed, selectedDicts);
+    }
+
+    try {
+      const resp = await fetch('/api/explain', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({text: trimmed}),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setExplainResult(null);
+        setExplainError(data.error || 'Could not generate an English explanation.');
+        return;
+      }
+      setExplainResult(data as ExplainResponse);
+    } catch {
+      setExplainResult(null);
+      setExplainError('Could not connect to the explanation service.');
+    } finally {
+      setExplaining(false);
+    }
+  };
+
   const handleSelectAll = () => {
     const next: LexiconId[] = ['ry', 'iw', '84000'];
     setSelectedDicts(next);
@@ -156,6 +334,25 @@ export function PhraseReaderView({
     setSelectedSegment(seg);
     void loadSegmentEntry(seg.wylie);
   };
+
+  const handleExplainTermClick = (target: AnalysisSegment | string) => {
+    if (typeof target === 'string') {
+      void loadSegmentEntry(target);
+      return;
+    }
+    handleSegmentClick(target);
+  };
+
+  const segmentLookup = useMemo(() => {
+    const map = new Map<string, AnalysisSegment>();
+    if (!analysis) return map;
+    for (const seg of analysis.segments) {
+      if (seg.isPunctuation || !seg.found) continue;
+      map.set(normalizeWylieLookup(seg.wylie), seg);
+      map.set(normalizeWylieLookup(seg.text), seg);
+    }
+    return map;
+  }, [analysis]);
 
   const scopedEntry = useMemo<EntryDetail | null>(() => {
     if (!entry) return null;
@@ -291,11 +488,26 @@ export function PhraseReaderView({
                 setSelectedSegment(null);
                 setEntry(null);
                 setAnalyzeError(null);
+                setExplainResult(null);
+                setExplainError(null);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Clear</span>
+            </button>
+            <button
+              type="button"
+              disabled={explaining || !input.trim()}
+              onClick={() => void runExplain(input)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[#8B261D]/45 dark:border-[#D97062]/50 text-[#8B261D] dark:text-[#E28376] rounded hover:bg-[#8B261D]/8 dark:hover:bg-[#D97062]/12 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {explaining ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <BookOpenText className="w-3.5 h-3.5" />
+              )}
+              <span>{explaining ? 'Explaining…' : 'English Explained'}</span>
             </button>
             <button
               type="submit"
@@ -311,6 +523,87 @@ export function PhraseReaderView({
           <p className="mt-3 text-xs text-[#8B261D] dark:text-[#E28376]">{analyzeError}</p>
         )}
       </form>
+
+      {/* English Explained Panel (Dharmamitra, Tibetan -> English only) */}
+      {(explaining || explainError || explainResult) && (
+        <section
+          aria-label="English Explained translation"
+          className="mb-8 border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] rounded-md overflow-hidden"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 lg:px-8 py-3 border-b border-stone-200 dark:border-stone-800 bg-[#FBF9F5]/70 dark:bg-[#141210]/50">
+            <div className="flex items-center gap-2 text-xs">
+              <BookOpenText className="w-3.5 h-3.5 text-[#8B261D] dark:text-[#E28376]" />
+              <span className="font-medium text-[#1C1917] dark:text-[#F2EFE9]">
+                English Explained
+              </span>
+              <span className="text-[#6E655D] dark:text-[#A8A095]">
+                · English only (no Sanskrit or Chinese)
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
+              {explainResult && !explaining && (
+                <button
+                  type="button"
+                  onClick={() => void runExplain(input)}
+                  className="inline-flex items-center gap-1 hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Regenerate</span>
+                </button>
+              )}
+              <a
+                href="https://dharmamitra.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors"
+              >
+                via Dharmamitra
+              </a>
+            </div>
+          </div>
+
+          <div className="px-6 lg:px-8 py-5 sm:py-6">
+            {explaining && !explainResult && (
+              <div className="flex items-center gap-2.5 text-sm text-[#6E655D] dark:text-[#A8A095] py-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#8B261D] dark:text-[#E28376]" />
+                <span>Requesting an English-only explanation from Dharmamitra…</span>
+              </div>
+            )}
+
+            {explainError && (
+              <p className="text-sm text-[#8B261D] dark:text-[#E28376]">{explainError}</p>
+            )}
+
+            {explainResult && (
+              <div className={`space-y-5 ${explaining ? 'opacity-60 transition-opacity' : ''}`}>
+                <div>
+                  <div className="text-[11px] font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] mb-1.5">
+                    Translation
+                  </div>
+                  <div className="font-display text-2xl sm:text-[26px] leading-snug text-[#1C1917] dark:text-[#F2EFE9]">
+                    {renderInlineMarkdown(
+                      explainResult.translation,
+                      segmentLookup,
+                      handleExplainTermClick,
+                      'tr'
+                    )}
+                  </div>
+                </div>
+
+                {explainResult.explanation && (
+                  <div className="pt-5 border-t border-stone-200 dark:border-stone-800 space-y-3">
+                    {renderExplainMarkdown(
+                      explainResult.explanation,
+                      segmentLookup,
+                      handleExplainTermClick
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Segmentation Output */}
       {analysis && (

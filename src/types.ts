@@ -132,3 +132,14 @@ export interface SavedBookmark {
   note: string;
   savedAt: string;
 }
+
+export interface ExplainResponse {
+  tibetan: string;
+  wylie: string;
+  translation: string;
+  explanation: string;
+  rawText: string;
+  source: 'dharmamitra';
+  cached: boolean;
+}
+

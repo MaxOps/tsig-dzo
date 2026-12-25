@@ -582,13 +582,15 @@ export default function App() {
             )}
 
             {/* Mobile drawer backdrop */}
-            {resultsDrawerOpen && (
-              <div
-                aria-hidden="true"
-                onClick={() => setResultsDrawerOpen(false)}
-                className="fixed inset-0 z-40 bg-black/35 dark:bg-black/55 lg:hidden"
-              />
-            )}
+            <div
+              aria-hidden="true"
+              onClick={() => setResultsDrawerOpen(false)}
+              className={`fixed inset-0 z-40 bg-black/35 dark:bg-black/55 transition-opacity duration-300 ease-in-out motion-reduce:transition-none lg:hidden ${
+                resultsDrawerOpen
+                  ? 'opacity-100 pointer-events-auto'
+                  : 'opacity-0 pointer-events-none'
+              }`}
+            />
 
             {/* Two-Column Asymmetric Reading Workspace */}
             <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-230px)]">
@@ -596,7 +598,7 @@ export default function App() {
               <aside
                 id="dictionary-aside-drawer"
                 aria-label={showingSearchResults ? 'Search results' : 'Recently viewed terms'}
-                className={`fixed inset-y-0 left-0 z-50 w-[min(86vw,340px)] bg-[#FBF9F5] dark:bg-[#141210] border-r border-stone-200 dark:border-stone-800 shadow-xl px-5 py-5 overflow-y-auto quiet-scroll transition-[transform,visibility] duration-200 ease-out lg:static lg:inset-auto lg:z-auto lg:w-auto lg:bg-transparent lg:dark:bg-transparent lg:shadow-none lg:px-0 lg:pr-5 lg:overflow-visible lg:col-span-4 lg:translate-x-0 lg:visible ${
+                className={`fixed inset-y-0 left-0 z-50 w-[min(86vw,340px)] bg-[#FBF9F5] dark:bg-[#141210] border-r border-stone-200 dark:border-stone-800 shadow-xl px-5 py-5 overflow-y-auto quiet-scroll transition-[translate,transform,visibility] duration-300 ease-in-out motion-reduce:transition-none lg:static lg:inset-auto lg:z-auto lg:w-auto lg:bg-transparent lg:dark:bg-transparent lg:shadow-none lg:px-0 lg:pr-5 lg:overflow-visible lg:col-span-4 lg:translate-x-0 lg:visible ${
                   resultsDrawerOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'
                 }`}
               >

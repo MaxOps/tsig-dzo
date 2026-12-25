@@ -1,10 +1,20 @@
-import {useMemo, useState, type ReactNode} from 'react';
-import {ArrowRight, BookOpenText, Check, Loader2, RefreshCw, RotateCcw} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {
+  ArrowRight,
+  Bookmark,
+  BookmarkCheck,
+  BookOpenText,
+  Check,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
 import type {
   AnalysisSegment,
   AnalyzeResponse,
   EntryDetail,
   ExplainResponse,
+  SavedExplanation,
   ScriptDisplay,
 } from '../types';
 import {formatCompactSource} from '../lib/textParser';
@@ -58,8 +68,12 @@ const EXAMPLE_PASSAGES = [
 interface PhraseReaderViewProps {
   scriptDisplay: ScriptDisplay;
   bookmarkedSet: Set<string>;
+  savedExplanationIds: Set<string>;
+  initialExplanation?: SavedExplanation | null;
+  onClearInitialExplanation?: () => void;
   onOpenInDictionary: (wylie: string) => void;
   onToggleBookmark: (entry: EntryDetail) => void;
+  onToggleSaveExplanation: (item: ExplainResponse) => void;
 }
 
 function normalizeWylieLookup(raw: string): string {
@@ -203,8 +217,12 @@ function renderExplainMarkdown(
 export function PhraseReaderView({
   scriptDisplay,
   bookmarkedSet,
+  savedExplanationIds,
+  initialExplanation,
+  onClearInitialExplanation,
   onOpenInDictionary,
   onToggleBookmark,
+  onToggleSaveExplanation,
 }: PhraseReaderViewProps) {
   const [input, setInput] = useState(EXAMPLE_PASSAGES[1].tibetan);
   const [selectedDicts, setSelectedDicts] = useState<LexiconId[]>(['ry', 'iw', '84000']);
@@ -218,6 +236,37 @@ export function PhraseReaderView({
   const [explainResult, setExplainResult] = useState<ExplainResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
+  const explainRequestIdRef = useRef(0);
+
+  const currentExplainKey = explainResult ? explainResult.tibetan || explainResult.wylie : '';
+  const isExplainSaved = Boolean(currentExplainKey && savedExplanationIds.has(currentExplainKey));
+
+  useEffect(() => {
+    if (!initialExplanation) return;
+    explainRequestIdRef.current++;
+    const restoredText =
+      scriptDisplay === 'wylie' && initialExplanation.wylie
+        ? initialExplanation.wylie
+        : initialExplanation.tibetan || initialExplanation.wylie;
+    setInput(restoredText);
+    setExplainResult({
+      tibetan: initialExplanation.tibetan,
+      wylie: initialExplanation.wylie,
+      translation: initialExplanation.translation,
+      explanation: initialExplanation.explanation,
+      rawText: [initialExplanation.translation, initialExplanation.explanation]
+        .filter(Boolean)
+        .join('\n\n'),
+      source: 'dharmamitra',
+      cached: true,
+    });
+    setExplainError(null);
+    setExplaining(false);
+    setAnalysis(null);
+    setSelectedSegment(null);
+    setEntry(null);
+    onClearInitialExplanation?.();
+  }, [initialExplanation, onClearInitialExplanation, scriptDisplay]);
 
   const allSelected = selectedDicts.length === ALL_LEXICONS.length;
 
@@ -241,9 +290,20 @@ export function PhraseReaderView({
     }
   };
 
-  const runAnalysis = async (rawText: string, dicts: LexiconId[] = selectedDicts) => {
+  const runAnalysis = async (
+    rawText: string,
+    dicts: LexiconId[] = selectedDicts,
+    options?: {preserveExplain?: boolean}
+  ) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
+    const isNewPhrase = !analysis || analysis.original.trim() !== trimmed;
+    if (isNewPhrase && !options?.preserveExplain) {
+      explainRequestIdRef.current++;
+      setExplainResult(null);
+      setExplainError(null);
+      setExplaining(false);
+    }
     setAnalyzing(true);
     setAnalyzeError(null);
     setSelectedSegment(null);
@@ -277,11 +337,16 @@ export function PhraseReaderView({
   const runExplain = async (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
+    const reqId = ++explainRequestIdRef.current;
+    const isNewPhrase = !analysis || analysis.original.trim() !== trimmed;
+    if (isNewPhrase) {
+      setExplainResult(null);
+    }
     setExplaining(true);
     setExplainError(null);
 
-    if (!analysis || analysis.original.trim() !== trimmed) {
-      void runAnalysis(trimmed, selectedDicts);
+    if (isNewPhrase) {
+      void runAnalysis(trimmed, selectedDicts, {preserveExplain: true});
     }
 
     try {
@@ -290,7 +355,9 @@ export function PhraseReaderView({
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({text: trimmed}),
       });
+      if (reqId !== explainRequestIdRef.current) return;
       const data = await resp.json().catch(() => ({}));
+      if (reqId !== explainRequestIdRef.current) return;
       if (!resp.ok) {
         setExplainResult(null);
         setExplainError(data.error || 'Could not generate an English explanation.');
@@ -298,10 +365,13 @@ export function PhraseReaderView({
       }
       setExplainResult(data as ExplainResponse);
     } catch {
+      if (reqId !== explainRequestIdRef.current) return;
       setExplainResult(null);
       setExplainError('Could not connect to the explanation service.');
     } finally {
-      setExplaining(false);
+      if (reqId === explainRequestIdRef.current) {
+        setExplaining(false);
+      }
     }
   };
 
@@ -483,6 +553,7 @@ export function PhraseReaderView({
             <button
               type="button"
               onClick={() => {
+                explainRequestIdRef.current++;
                 setInput('');
                 setAnalysis(null);
                 setSelectedSegment(null);
@@ -490,6 +561,7 @@ export function PhraseReaderView({
                 setAnalyzeError(null);
                 setExplainResult(null);
                 setExplainError(null);
+                setExplaining(false);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors cursor-pointer"
             >
@@ -539,14 +611,32 @@ export function PhraseReaderView({
             </div>
             <div className="flex items-center gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
               {explainResult && !explaining && (
-                <button
-                  type="button"
-                  onClick={() => void runExplain(input)}
-                  className="inline-flex items-center gap-1 hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Regenerate</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onToggleSaveExplanation(explainResult)}
+                    className={`inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                      isExplainSaved
+                        ? 'text-[#8B261D] dark:text-[#E28376]'
+                        : 'hover:text-[#8B261D] dark:hover:text-[#E28376]'
+                    }`}
+                  >
+                    {isExplainSaved ? (
+                      <BookmarkCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <Bookmark className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isExplainSaved ? 'Saved' : 'Save'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void runExplain(input)}
+                    className="inline-flex items-center gap-1 hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Regenerate</span>
+                  </button>
+                </>
               )}
               <a
                 href="https://dharmamitra.org"

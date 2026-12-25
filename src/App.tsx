@@ -4,8 +4,10 @@ import type {
   ActiveView,
   DictFilter,
   EntryDetail,
+  ExplainResponse,
   LexiconMeta,
   SavedBookmark,
+  SavedExplanation,
   ScriptDisplay,
   SearchResponse,
 } from './types';
@@ -13,10 +15,12 @@ import {formatCompactSource, stripMarkupForExport} from './lib/textParser';
 import {
   loadBookmarks,
   loadRecentTerms,
+  loadSavedExplanations,
   loadScriptDisplay,
   loadTheme,
   saveBookmarks,
   saveRecentTerms,
+  saveSavedExplanations,
   saveScriptDisplay,
   saveTheme,
 } from './lib/storage';
@@ -52,6 +56,10 @@ export default function App() {
 
   // Persistent local data
   const [bookmarks, setBookmarks] = useState<SavedBookmark[]>(() => loadBookmarks());
+  const [savedExplanations, setSavedExplanations] = useState<SavedExplanation[]>(() =>
+    loadSavedExplanations()
+  );
+  const [explanationToOpen, setExplanationToOpen] = useState<SavedExplanation | null>(null);
   const [recentTerms, setRecentTerms] = useState<string[]>(() => loadRecentTerms());
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -79,12 +87,21 @@ export default function App() {
   }, [bookmarks]);
 
   useEffect(() => {
+    saveSavedExplanations(savedExplanations);
+  }, [savedExplanations]);
+
+  useEffect(() => {
     saveRecentTerms(recentTerms);
   }, [recentTerms]);
 
   const bookmarkedSet = useMemo(
     () => new Set(bookmarks.map((b) => b.wylie)),
     [bookmarks]
+  );
+
+  const savedExplanationIds = useMemo(
+    () => new Set(savedExplanations.map((ex) => ex.id)),
+    [savedExplanations]
   );
 
   // Load corpus metadata
@@ -277,6 +294,45 @@ export default function App() {
   const handleRemoveBookmark = (wylie: string) => {
     setBookmarks((prev) => prev.filter((b) => b.wylie !== wylie));
   };
+
+  const handleToggleSaveExplanation = (item: ExplainResponse) => {
+    const id = item.tibetan || item.wylie;
+    if (!id) return;
+    setSavedExplanations((prev) => {
+      if (prev.some((ex) => ex.id === id)) {
+        return prev.filter((ex) => ex.id !== id);
+      }
+      const next: SavedExplanation = {
+        id,
+        tibetan: item.tibetan,
+        wylie: item.wylie,
+        translation: item.translation,
+        explanation: item.explanation,
+        note: '',
+        savedAt: new Date().toISOString(),
+      };
+      return [next, ...prev];
+    });
+  };
+
+  const handleRemoveExplanation = (id: string) => {
+    setSavedExplanations((prev) => prev.filter((ex) => ex.id !== id));
+  };
+
+  const handleUpdateExplanationNote = (id: string, note: string) => {
+    setSavedExplanations((prev) =>
+      prev.map((ex) => (ex.id === id ? {...ex, note} : ex))
+    );
+  };
+
+  const handleOpenExplanation = (item: SavedExplanation) => {
+    setExplanationToOpen(item);
+    setActiveView('reader');
+  };
+
+  const handleClearInitialExplanation = useCallback(() => {
+    setExplanationToOpen(null);
+  }, []);
 
   const handleUpdateNote = (wylie: string, note: string) => {
     setBookmarks((prev) =>
@@ -641,8 +697,12 @@ export default function App() {
           <PhraseReaderView
             scriptDisplay={scriptDisplay}
             bookmarkedSet={bookmarkedSet}
+            savedExplanationIds={savedExplanationIds}
+            initialExplanation={explanationToOpen}
+            onClearInitialExplanation={handleClearInitialExplanation}
             onOpenInDictionary={(wylie) => selectTerm(wylie, {switchToDictionary: true})}
             onToggleBookmark={handleToggleBookmark}
+            onToggleSaveExplanation={handleToggleSaveExplanation}
           />
         )}
 
@@ -657,10 +717,14 @@ export default function App() {
         {activeView === 'saved' && (
           <SavedView
             bookmarks={bookmarks}
+            savedExplanations={savedExplanations}
             scriptDisplay={scriptDisplay}
             onSelectTerm={(wylie) => selectTerm(wylie, {switchToDictionary: true})}
+            onOpenExplanation={handleOpenExplanation}
             onRemoveBookmark={handleRemoveBookmark}
             onUpdateNote={handleUpdateNote}
+            onRemoveExplanation={handleRemoveExplanation}
+            onUpdateExplanationNote={handleUpdateExplanationNote}
           />
         )}
 

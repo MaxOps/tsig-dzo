@@ -143,3 +143,13 @@ export interface ExplainResponse {
   cached: boolean;
 }
 
+export interface SavedExplanation {
+  id: string;
+  tibetan: string;
+  wylie: string;
+  translation: string;
+  explanation: string;
+  note: string;
+  savedAt: string;
+}
+

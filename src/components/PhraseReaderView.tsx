@@ -460,6 +460,13 @@ export function PhraseReaderView({
     !scopedEntry!.in84000 &&
     !scopedEntry!.inTcm;
 
+  const scopedTotalSenses = scopedEntry
+    ? scopedEntry.ry.length +
+      scopedEntry.iw.length +
+      scopedEntry.e84Entries.length +
+      scopedEntry.tcm.length
+    : 0;
+
   const matchedCount =
     analysis?.segments.filter((s) => !s.isPunctuation && s.found).length ?? 0;
   const wordCount = analysis?.segments.filter((s) => !s.isPunctuation).length ?? 0;
@@ -472,7 +479,7 @@ export function PhraseReaderView({
           e.preventDefault();
           void runAnalysis(input);
         }}
-        className="border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] rounded-md p-4 sm:p-5 mb-8"
+        className="mb-8"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <label
@@ -538,7 +545,7 @@ export function PhraseReaderView({
           onChange={(e) => setInput(e.target.value)}
           rows={3}
           placeholder="Paste Tibetan script (e.g. སེམས་ཀྱི་རང་བཞིན་འོད་གསལ་བ།) or Wylie..."
-          className="w-full resize-y bg-[#FBF9F5] dark:bg-[#141210] border border-stone-200 dark:border-stone-800 rounded px-3.5 py-2.5 text-[17px] font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
+          className="w-full resize-y bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md px-3.5 py-2.5 text-[17px] font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
@@ -773,22 +780,40 @@ export function PhraseReaderView({
                 );
               })}
             </div>
-
-            {analysis.normalizedWylie && (
-              <p className="mt-5 text-xs text-[#6E655D] dark:text-[#A8A095]">
-                Normalized Wylie:{' '}
-                <span className="text-[#44403C] dark:text-[#D6CFC5]">
-                  {analysis.normalizedWylie}
-                </span>
-              </p>
-            )}
           </section>
 
           {/* Selected Segment Monograph */}
           {selectedSegment && (
             <section className="border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] rounded-md">
-              <div className="flex items-center justify-between gap-4 px-6 lg:px-10 py-3 border-b border-stone-200 dark:border-stone-800 text-xs text-[#6E655D] dark:text-[#A8A095]">
-                <span>Selected segment: {selectedSegment.wylie}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-6 lg:px-10 py-3 border-b border-stone-200 dark:border-stone-800 text-xs text-[#6E655D] dark:text-[#A8A095]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span>Selected segment: {selectedSegment.wylie}</span>
+                  {scopedEntry && !scopedEntryMissing && !loadingEntry && !entryError && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {formatCompactSource(
+                          scopedEntry.inRy,
+                          scopedEntry.inIw,
+                          scopedEntry.in84000,
+                          scopedEntry.inTcm
+                        )}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        {scopedTotalSenses}{' '}
+                        {scopedTotalSenses === 1 ? 'definition' : 'definitions'}
+                      </span>
+                      <span aria-hidden="true" className="hidden sm:inline">
+                        ·
+                      </span>
+                      <span className="hidden sm:inline tabular-nums">
+                        {scopedEntry.syllableCount}{' '}
+                        {scopedEntry.syllableCount === 1 ? 'syllable' : 'syllables'}
+                      </span>
+                    </>
+                  )}
+                </div>
                 {entry && (
                   <button
                     type="button"
@@ -818,6 +843,7 @@ export function PhraseReaderView({
                 onForward={() => {}}
                 onSelectTerm={(wylie) => void loadSegmentEntry(wylie)}
                 onToggleBookmark={(target) => onToggleBookmark(entry ?? target)}
+                compactHeader
               />
             </section>
           )}

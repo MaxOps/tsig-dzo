@@ -25,6 +25,7 @@ interface EntryCanvasProps {
   onForward: () => void;
   onSelectTerm: (wylie: string) => void;
   onToggleBookmark: (entry: EntryDetail) => void;
+  compactHeader?: boolean;
 }
 
 export function EntryCanvas({
@@ -40,6 +41,7 @@ export function EntryCanvas({
   onForward,
   onSelectTerm,
   onToggleBookmark,
+  compactHeader = false,
 }: EntryCanvasProps) {
   const [compareLayout, setCompareLayout] = useState<'stacked' | 'parallel'>('stacked');
 
@@ -100,118 +102,144 @@ export function EntryCanvas({
     ? 'iw'
     : 'ry';
 
+  const metaCaption = (
+    <>
+      <span>{formatCompactSource(entry.inRy, entry.inIw, entry.in84000, entry.inTcm)}</span>
+      <span aria-hidden="true">·</span>
+      <span className="tabular-nums">
+        {totalSenses} {totalSenses === 1 ? 'definition' : 'definitions'}
+      </span>
+      <span aria-hidden="true" className="hidden sm:inline">
+        ·
+      </span>
+      <span className="hidden sm:inline tabular-nums">
+        {entry.syllableCount} {entry.syllableCount === 1 ? 'syllable' : 'syllables'}
+      </span>
+    </>
+  );
+
+  const actionButtons = (
+    <div className="flex items-center gap-2 shrink-0">
+      {activeSourceCount >= 2 && (
+        <button
+          type="button"
+          onClick={() =>
+            setCompareLayout((prev) => (prev === 'stacked' ? 'parallel' : 'stacked'))
+          }
+          className="hidden sm:inline-flex items-center justify-center p-1.5 text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] border border-stone-200 dark:border-stone-800 rounded transition-colors shrink-0 cursor-pointer"
+          aria-label={
+            compareLayout === 'stacked'
+              ? 'Switch to side-by-side comparison'
+              : 'Switch to stacked comparison'
+          }
+          title={
+            compareLayout === 'stacked'
+              ? 'Switch to side-by-side comparison'
+              : 'Switch to stacked comparison'
+          }
+        >
+          {compareLayout === 'stacked' ? (
+            <Columns2 className="w-3.5 h-3.5" />
+          ) : (
+            <Rows2 className="w-3.5 h-3.5" />
+          )}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => onToggleBookmark(entry)}
+        aria-label={isBookmarked ? 'Remove saved entry' : 'Save entry'}
+        title={isBookmarked ? 'Remove saved entry' : 'Save entry'}
+        className={`inline-flex items-center justify-center p-1.5 rounded border transition-colors shrink-0 cursor-pointer ${
+          isBookmarked
+            ? 'border-[#8B261D]/40 bg-[#8B261D]/8 text-[#8B261D] dark:border-[#D97062]/45 dark:bg-[#D97062]/12 dark:text-[#E28376]'
+            : 'border-stone-200 dark:border-stone-800 text-[#44403C] dark:text-[#D6CFC5] hover:border-stone-300 dark:hover:border-stone-700'
+        }`}
+      >
+        {isBookmarked ? (
+          <BookmarkCheck className="w-3.5 h-3.5" />
+        ) : (
+          <Bookmark className="w-3.5 h-3.5" />
+        )}
+      </button>
+    </div>
+  );
+
   return (
     <article className="py-6 px-6 lg:px-10 max-w-5xl">
       {/* Quiet Entry Action & History Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-stone-200 dark:border-stone-800">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6E655D] dark:text-[#A8A095]">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onBack}
-              disabled={!canGoBack}
-              aria-label="Previous entry"
-              className="p-1.5 rounded hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onForward}
-              disabled={!canGoForward}
-              aria-label="Next entry"
-              className="p-1.5 rounded hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+      {!compactHeader && (
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-stone-200 dark:border-stone-800">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6E655D] dark:text-[#A8A095]">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onBack}
+                disabled={!canGoBack}
+                aria-label="Previous entry"
+                className="p-1.5 rounded hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onForward}
+                disabled={!canGoForward}
+                aria-label="Next entry"
+                className="p-1.5 rounded hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <span aria-hidden="true">·</span>
+            {metaCaption}
           </div>
-          <span aria-hidden="true">·</span>
-          <span>{formatCompactSource(entry.inRy, entry.inIw, entry.in84000, entry.inTcm)}</span>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">
-            {totalSenses} {totalSenses === 1 ? 'definition' : 'definitions'}
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline">
-            ·
-          </span>
-          <span className="hidden sm:inline tabular-nums">
-            {entry.syllableCount} {entry.syllableCount === 1 ? 'syllable' : 'syllables'}
-          </span>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {activeSourceCount >= 2 && (
-            <button
-              type="button"
-              onClick={() =>
-                setCompareLayout((prev) => (prev === 'stacked' ? 'parallel' : 'stacked'))
-              }
-              className="hidden sm:inline-flex items-center justify-center p-1.5 text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] border border-stone-200 dark:border-stone-800 rounded transition-colors shrink-0 cursor-pointer"
-              aria-label={
-                compareLayout === 'stacked'
-                  ? 'Switch to side-by-side comparison'
-                  : 'Switch to stacked comparison'
-              }
-              title={
-                compareLayout === 'stacked'
-                  ? 'Switch to side-by-side comparison'
-                  : 'Switch to stacked comparison'
-              }
-            >
-              {compareLayout === 'stacked' ? (
-                <Columns2 className="w-3.5 h-3.5" />
-              ) : (
-                <Rows2 className="w-3.5 h-3.5" />
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onToggleBookmark(entry)}
-            aria-label={isBookmarked ? 'Remove saved entry' : 'Save entry'}
-            title={isBookmarked ? 'Remove saved entry' : 'Save entry'}
-            className={`inline-flex items-center justify-center p-1.5 rounded border transition-colors shrink-0 cursor-pointer ${
-              isBookmarked
-                ? 'border-[#8B261D]/40 bg-[#8B261D]/8 text-[#8B261D] dark:border-[#D97062]/45 dark:bg-[#D97062]/12 dark:text-[#E28376]'
-                : 'border-stone-200 dark:border-stone-800 text-[#44403C] dark:text-[#D6CFC5] hover:border-stone-300 dark:hover:border-stone-700'
-            }`}
-          >
-            {isBookmarked ? (
-              <BookmarkCheck className="w-3.5 h-3.5" />
-            ) : (
-              <Bookmark className="w-3.5 h-3.5" />
-            )}
-          </button>
+          {actionButtons}
         </div>
-      </div>
+      )}
 
       {/* Headword Block */}
-      <header className="mb-8">
-        {scriptDisplay !== 'wylie' && entry.tibetan && (
-          <h1 className="font-tibetan text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.45] font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words">
-            {entry.tibetan}
-          </h1>
-        )}
+      <header
+        className={compactHeader ? 'mb-8 flex items-start justify-between gap-4' : 'mb-8'}
+      >
+        <div className={compactHeader ? 'min-w-0' : undefined}>
+          {scriptDisplay !== 'wylie' && entry.tibetan && (
+            <h1
+              className={`font-tibetan leading-[1.45] font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words ${
+                compactHeader
+                  ? 'text-[clamp(1.375rem,2vw,1.75rem)]'
+                  : 'text-[clamp(1.75rem,3vw,2.5rem)]'
+              }`}
+            >
+              {entry.tibetan}
+            </h1>
+          )}
 
-        <p
-          className={`font-display text-[#44403C] dark:text-[#D6CFC5] tracking-[-0.01em] mt-1 ${
-            scriptDisplay === 'wylie'
-              ? 'text-[clamp(2rem,3.6vw,2.75rem)] text-[#1C1917] dark:text-[#F2EFE9]'
-              : 'text-2xl lg:text-[26px]'
-          }`}
-        >
-          {entry.wylie}
-        </p>
+          {(!compactHeader || scriptDisplay === 'wylie' || !entry.tibetan) && (
+            <p
+              className={`font-display text-[#44403C] dark:text-[#D6CFC5] tracking-[-0.01em] mt-1 ${
+                scriptDisplay === 'wylie'
+                  ? 'text-[clamp(2rem,3.6vw,2.75rem)] text-[#1C1917] dark:text-[#F2EFE9]'
+                  : 'text-2xl lg:text-[26px]'
+              }`}
+            >
+              {entry.wylie}
+            </p>
+          )}
 
-        {/* Quiet Sanskrit equivalent line from 84000 */}
-        {entry.e84Sanskrit.length > 0 && (
-          <p className="text-sm text-[#6E655D] dark:text-[#A8A095] mt-2">
-            <span className="text-xs tracking-wide mr-2">Sanskrit</span>
-            <span className="italic text-[#44403C] dark:text-[#D6CFC5]">
-              {entry.e84Sanskrit.join('; ')}
-            </span>
-          </p>
-        )}
+          {/* Quiet Sanskrit equivalent line from 84000 */}
+          {entry.e84Sanskrit.length > 0 && (
+            <p className="text-sm text-[#6E655D] dark:text-[#A8A095] mt-2">
+              <span className="text-xs tracking-wide mr-2">Sanskrit</span>
+              <span className="italic text-[#44403C] dark:text-[#D6CFC5]">
+                {entry.e84Sanskrit.join('; ')}
+              </span>
+            </p>
+          )}
+        </div>
+
+        {compactHeader && <div className="shrink-0">{actionButtons}</div>}
       </header>
 
       {/* Lexicon Definitions */}

@@ -27,6 +27,7 @@ import {PhraseReaderView} from './components/PhraseReaderView';
 import {BrowseView} from './components/BrowseView';
 import {SavedView} from './components/SavedView';
 import {SourcesView} from './components/SourcesView';
+import {LexiconSourcePill} from './components/LexiconSourcePill';
 import {apiFetch} from './lib/api';
 
 const DEFAULT_ENTRY = 'rig pa';
@@ -428,49 +429,12 @@ export default function App() {
           <div className="max-w-[1380px] mx-auto px-5 sm:px-6">
             {/* Search & Workspace Toolbar */}
             <section className="pt-6 pb-5 border-b border-stone-200 dark:border-stone-800">
-              {/* Workspace Controls Row */}
-
-              <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  {/* Dictionary Source Selector */}
-                  <div
-                    role="tablist"
-                    aria-label="Dictionary source filter"
-                    className="flex items-center gap-1 p-1 bg-[#F2EFE9] dark:bg-[#1E1B18] rounded-md"
-                  >
-                    {(
-                      [
-                        {id: 'all', label: 'All Sources'},
-                        {id: 'shared', label: 'In All 4'},
-                        {id: 'ry', label: 'Rangjung Yeshe'},
-                        {id: 'iw', label: 'Ives Waldo'},
-                        {id: '84000', label: '84000'},
-                        {id: 'tcm', label: 'Tshig Mdzod Chen Mo'},
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={dictFilter === opt.id}
-                        onClick={() => setDictFilter(opt.id)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          dictFilter === opt.id
-                            ? 'bg-white dark:bg-[#2A2622] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
-                            : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-              </div>
-
-              <form onSubmit={handleSearchSubmit} className="relative max-w-4xl">
+              <form
+                onSubmit={handleSearchSubmit}
+                className="relative max-w-4xl flex items-center gap-2.5 pl-4 pr-3 bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md focus-within:border-[#8B261D] dark:focus-within:border-[#D97062] transition-colors"
+              >
                 <Search
-                  className="w-4.5 h-4.5 text-[#6E655D] dark:text-[#A8A095] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4.5 h-4.5 text-[#6E655D] dark:text-[#A8A095] shrink-0 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -480,8 +444,9 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search Wylie (rig pa), Tibetan Unicode (རིག་པ), or English (emptiness)…"
                   aria-label="Search Rangjung Yeshe, Ives Waldo, 84000, and Tshig Mdzod Chen Mo dictionaries"
-                  className="w-full pl-11 pr-20 py-3.5 text-[16px] bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-[#8A8076] dark:placeholder:text-[#78716C] focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062] transition-colors"
+                  className="flex-1 min-w-0 py-3.5 text-[16px] bg-transparent border-0 text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-[#8A8076] dark:placeholder:text-[#78716C] focus:outline-none"
                 />
+                <LexiconSourcePill value={dictFilter} onChange={setDictFilter} />
                 {query ? (
                   <button
                     type="button"
@@ -490,14 +455,14 @@ export default function App() {
                       searchInputRef.current?.focus();
                     }}
                     aria-label="Clear search"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] cursor-pointer"
+                    className="p-1.5 -mr-1 shrink-0 text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 ) : (
                   <kbd
                     aria-hidden="true"
-                    className="hidden sm:inline-block absolute right-3.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] font-mono-ref text-[#6E655D] dark:text-[#A8A095] border border-stone-200 dark:border-stone-700 rounded"
+                    className="hidden sm:inline-block shrink-0 px-1.5 py-0.5 text-[11px] font-mono-ref text-[#6E655D] dark:text-[#A8A095] border border-stone-200 dark:border-stone-700 rounded"
                   >
                     /
                   </kbd>

@@ -3,6 +3,7 @@ import {ChevronLeft, ChevronRight} from 'lucide-react';
 import type {BrowseResponse, DictFilter, LexiconMeta, ScriptDisplay} from '../types';
 import {formatCompactSource} from '../lib/textParser';
 import {apiFetch} from '../lib/api';
+import {LexiconSourcePill} from './LexiconSourcePill';
 
 interface BrowseViewProps {
   meta: LexiconMeta | null;
@@ -67,42 +68,6 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
         </h1>
       </div>
 
-      {/* Dictionary Filter Segmented Control - moved above input */}
-      <div
-        role="tablist"
-        aria-label="Filter lexicon source"
-        className="flex flex-wrap items-center gap-1 p-1 bg-[#F2EFE9] dark:bg-[#1E1B18] rounded-md mb-6"
-      >
-        {(
-          [
-            {id: 'all', label: 'All Sources'},
-            {id: 'shared', label: 'In All 4'},
-            {id: 'ry', label: 'Rangjung Yeshe'},
-            {id: 'iw', label: 'Ives Waldo'},
-            {id: '84000', label: '84000'},
-            {id: 'tcm', label: 'Tshig Mdzod Chen Mo'},
-          ] as const
-        ).map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            role="tab"
-            aria-selected={dict === opt.id}
-            onClick={() => {
-              setDict(opt.id);
-              setOffset(0);
-            }}
-            className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              dict === opt.id
-                ? 'bg-white dark:bg-[#2A2622] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
-                : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-
       {/* Letter Rail */}
       <div className="py-5 border-b border-stone-200 dark:border-stone-800 flex flex-wrap items-center gap-1">
         {LETTERS.map((ltr) => {
@@ -131,20 +96,30 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
         })}
       </div>
 
-      {/* Narrow Prefix & Pagination Summary - separate section */}
-      <div className="py-4">
-        <div className="flex items-center gap-3">
-          <input
-            type="text"
-            value={prefix}
-            onChange={(e) => {
-              setPrefix(e.target.value);
-              setOffset(0);
-            }}
-            placeholder={`Filter prefix under "${letter}"…`}
-            className="px-3 py-1.5 text-sm bg-white dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800 rounded text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062] w-60"
-          />
-          <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
+      {/* Narrow Prefix & Pagination Summary */}
+      <div className="py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+          <div className="relative flex items-center gap-2 pl-3 pr-1.5 bg-white dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800 rounded-md focus-within:border-[#8B261D] dark:focus-within:border-[#D97062] transition-colors w-full sm:w-[400px]">
+            <input
+              type="text"
+              value={prefix}
+              onChange={(e) => {
+                setPrefix(e.target.value);
+                setOffset(0);
+              }}
+              placeholder={`Filter prefix under "${letter}"…`}
+              aria-label={`Filter prefix under "${letter}"`}
+              className="flex-1 min-w-0 py-2 text-sm bg-transparent border-0 text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-stone-400 focus:outline-none"
+            />
+            <LexiconSourcePill
+              value={dict}
+              onChange={(next) => {
+                setDict(next);
+                setOffset(0);
+              }}
+            />
+          </div>
+          <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums whitespace-nowrap">
             {total.toLocaleString()} {total === 1 ? 'headword' : 'headwords'}
           </span>
         </div>

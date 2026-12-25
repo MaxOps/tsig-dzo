@@ -4,9 +4,7 @@ import {
   ArrowRight,
   Bookmark,
   BookmarkCheck,
-  Check,
   Columns2,
-  Copy,
   ExternalLink,
   Rows2,
 } from 'lucide-react';
@@ -43,18 +41,7 @@ export function EntryCanvas({
   onSelectTerm,
   onToggleBookmark,
 }: EntryCanvasProps) {
-  const [copiedField, setCopiedField] = useState<'tibetan' | 'wylie' | null>(null);
   const [compareLayout, setCompareLayout] = useState<'stacked' | 'parallel'>('stacked');
-
-  const handleCopy = async (value: string, field: 'tibetan' | 'wylie') => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(field);
-      window.setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 1500);
-    } catch {
-      // Clipboard API unavailable in restricted contexts
-    }
-  };
 
   if (loading) {
     return (
@@ -201,60 +188,20 @@ export function EntryCanvas({
       {/* Headword Block */}
       <header className="mb-8">
         {scriptDisplay !== 'wylie' && entry.tibetan && (
-          <div className="flex items-start justify-between gap-4">
-            <h1 className="font-tibetan text-[clamp(2rem,4vw,3.15rem)] leading-[1.45] font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words">
-              {entry.tibetan}
-            </h1>
-            <button
-              type="button"
-              onClick={() => handleCopy(entry.tibetan, 'tibetan')}
-              title="Copy Tibetan script"
-              className="mt-2 inline-flex items-center gap-1 px-2 py-1 text-xs text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors shrink-0 cursor-pointer"
-            >
-              {copiedField === 'tibetan' ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[#8B261D] dark:text-[#E28376]" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Tibetan</span>
-                </>
-              )}
-            </button>
-          </div>
+          <h1 className="font-tibetan text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.45] font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words">
+            {entry.tibetan}
+          </h1>
         )}
 
-        <div className="flex items-baseline justify-between gap-4 mt-1">
-          <p
-            className={`font-display text-[#44403C] dark:text-[#D6CFC5] tracking-[-0.01em] ${
-              scriptDisplay === 'wylie'
-                ? 'text-[clamp(2rem,3.6vw,2.75rem)] text-[#1C1917] dark:text-[#F2EFE9]'
-                : 'text-2xl lg:text-[26px]'
-            }`}
-          >
-            {entry.wylie}
-          </p>
-          <button
-            type="button"
-            onClick={() => handleCopy(entry.wylie, 'wylie')}
-            title="Copy Wylie transliteration"
-            className="inline-flex items-center gap-1 px-2 py-1 text-xs text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors shrink-0 cursor-pointer"
-          >
-            {copiedField === 'wylie' ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-[#8B261D] dark:text-[#E28376]" />
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Wylie</span>
-              </>
-            )}
-          </button>
-        </div>
+        <p
+          className={`font-display text-[#44403C] dark:text-[#D6CFC5] tracking-[-0.01em] mt-1 ${
+            scriptDisplay === 'wylie'
+              ? 'text-[clamp(2rem,3.6vw,2.75rem)] text-[#1C1917] dark:text-[#F2EFE9]'
+              : 'text-2xl lg:text-[26px]'
+          }`}
+        >
+          {entry.wylie}
+        </p>
 
         {/* Quiet Sanskrit equivalent line from 84000 */}
         {entry.e84Sanskrit.length > 0 && (

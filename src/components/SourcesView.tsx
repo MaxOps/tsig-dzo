@@ -4,8 +4,6 @@ interface SourcesViewProps {
   meta: LexiconMeta | null;
 }
 
-const ARCHIVE_IMAGE = '/src/assets/images/tibetan_pecha_archive_1798213571238.jpg';
-
 export function SourcesView({meta}: SourcesViewProps) {
   return (
     <div className="max-w-5xl mx-auto px-6 py-8">
@@ -24,22 +22,6 @@ export function SourcesView({meta}: SourcesViewProps) {
           cross-references resolve immediately against every authentic entry.
         </p>
       </div>
-
-      {/* Archival Photography */}
-      <figure className="mb-10">
-        <div className="relative overflow-hidden rounded-md bg-stone-200 dark:bg-stone-900 aspect-[16/9]">
-          <img
-            src={ARCHIVE_IMAGE}
-            alt="Antique hand-carved Tibetan wooden pecha printing blocks beside handmade daphne paper folios on a scholar's walnut desk"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
-          />
-        </div>
-        <figcaption className="text-xs font-display italic text-[#6E655D] dark:text-[#A8A095] mt-2.5">
-          Fig. 1 — Woodblock printing blocks and unbound daphne paper folios in the traditional
-          pecha format.
-        </figcaption>
-      </figure>
 
       {/* Real Exact Corpus Figures */}
       {meta && (

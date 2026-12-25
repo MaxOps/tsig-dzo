@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Moon, Search, Sun, X} from 'lucide-react';
+import {Search, X} from 'lucide-react';
 import type {
   ActiveView,
   DictFilter,
@@ -501,27 +501,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Display Preferences: Script Mode + Reading Theme */}
-                <div className="flex items-center gap-3 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-                    aria-label={theme === 'light' ? 'Switch to dark reading mode' : 'Switch to light reading mode'}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] border border-stone-200 dark:border-stone-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {theme === 'light' ? (
-                      <>
-                        <Moon className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Dark</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sun className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Light</span>
-                      </>
-                    )}
-                  </button>
-                </div>
               </div>
 
               {/* Quiet Corpus Metadata Line */}
@@ -634,7 +613,10 @@ export default function App() {
                             <button
                               key={term}
                               type="button"
-                              onClick={() => selectTerm(term)}
+                              onClick={() => {
+                                setQuery(term);
+                                selectTerm(term);
+                              }}
                               className="text-[#44403C] dark:text-[#C8C0B4] hover:text-[#8B261D] dark:hover:text-[#E28376] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 transition-colors cursor-pointer"
                             >
                               {term}

@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Search, X} from 'lucide-react';
+import {ChevronDown, Search, X} from 'lucide-react';
 import type {
   ActiveView,
   DictFilter,
@@ -66,6 +66,9 @@ export default function App() {
   const entryRequestIdRef = useRef(0);
   const currentEntryWylieRef = useRef<string | null>(null);
   const hadQueryRef = useRef(false);
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
+  const [recentExpanded, setRecentExpanded] = useState(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -235,6 +238,30 @@ export default function App() {
     };
   }, [query, dictFilter, fetchEntry]);
 
+  // Reveal primary header on scroll up, hide on scroll down past header height
+  useEffect(() => {
+    lastScrollYRef.current = Math.max(window.scrollY, 0);
+    const handleScroll = () => {
+      const currentY = Math.max(window.scrollY, 0);
+      if (currentY <= 60) {
+        setHeaderVisible(true);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+      const delta = currentY - lastScrollYRef.current;
+      if (Math.abs(delta) < 6) return;
+      setHeaderVisible(delta < 0);
+      lastScrollYRef.current = currentY;
+    };
+    window.addEventListener('scroll', handleScroll, {passive: true});
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    setHeaderVisible(true);
+    lastScrollYRef.current = Math.max(window.scrollY, 0);
+  }, [activeView]);
+
   // Keyboard shortcut: "/" focuses search input
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -362,7 +389,11 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] dark:bg-[#141210] dark:text-[#F2EFE9]">
       {/* Strict 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-sm border-b border-stone-200 dark:border-stone-800">
+      <header
+        className={`sticky top-0 z-30 bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-sm border-b border-stone-200 dark:border-stone-800 transition-transform duration-200 ease-out focus-within:translate-y-0 ${
+          headerVisible ? 'translate-y-0' : '-translate-y-full'
+        }`}
+      >
         <div className="max-w-[1380px] mx-auto px-5 sm:px-6 h-[60px] flex items-center justify-between gap-8">
           {/* Zone 1: Brand wordmark (single text element) */}
           <button
@@ -601,10 +632,35 @@ export default function App() {
                   <div className="space-y-7">
                     {recentTerms.length > 0 ? (
                       <div>
-                        <h2 className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2 mb-2 border-b border-stone-200/80 dark:border-stone-800/80">
+                        <button
+                          type="button"
+                          onClick={() => setRecentExpanded((prev) => !prev)}
+                          aria-expanded={recentExpanded}
+                          aria-controls="recent-terms-list"
+                          className="md:hidden w-full flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] cursor-pointer"
+                        >
+                          <span>
+                            Recently viewed
+                            <span className="ml-1.5 font-normal tabular-nums opacity-75">
+                              ({Math.min(recentTerms.length, 8)})
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                              recentExpanded ? 'rotate-180' : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <h2 className="hidden md:block text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2 mb-2 border-b border-stone-200/80 dark:border-stone-800/80">
                           Recently viewed
                         </h2>
-                        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+                        <div
+                          id="recent-terms-list"
+                          className={`${
+                            recentExpanded ? 'flex mt-3' : 'hidden'
+                          } md:flex md:mt-0 flex-wrap gap-x-4 gap-y-2 text-xs`}
+                        >
                           {recentTerms.slice(0, 8).map((term) => (
                             <button
                               key={term}

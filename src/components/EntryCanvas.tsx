@@ -118,6 +118,26 @@ export function EntryCanvas({
     </>
   );
 
+  const bookmarkButton = (
+    <button
+      type="button"
+      onClick={() => onToggleBookmark(entry)}
+      aria-label={isBookmarked ? 'Remove saved entry' : 'Save entry'}
+      title={isBookmarked ? 'Remove saved entry' : 'Save entry'}
+      className={`inline-flex items-center justify-center p-1.5 rounded border transition-colors shrink-0 cursor-pointer ${
+        isBookmarked
+          ? 'border-[#8B261D]/40 bg-[#8B261D]/8 text-[#8B261D] dark:border-[#D97062]/45 dark:bg-[#D97062]/12 dark:text-[#E28376]'
+          : 'border-stone-200 dark:border-stone-800 text-[#44403C] dark:text-[#D6CFC5] hover:border-stone-300 dark:hover:border-stone-700'
+      }`}
+    >
+      {isBookmarked ? (
+        <BookmarkCheck className="w-3.5 h-3.5" />
+      ) : (
+        <Bookmark className="w-3.5 h-3.5" />
+      )}
+    </button>
+  );
+
   const actionButtons = (
     <div className="flex items-center gap-2 shrink-0">
       {activeSourceCount >= 2 && (
@@ -145,23 +165,7 @@ export function EntryCanvas({
           )}
         </button>
       )}
-      <button
-        type="button"
-        onClick={() => onToggleBookmark(entry)}
-        aria-label={isBookmarked ? 'Remove saved entry' : 'Save entry'}
-        title={isBookmarked ? 'Remove saved entry' : 'Save entry'}
-        className={`inline-flex items-center justify-center p-1.5 rounded border transition-colors shrink-0 cursor-pointer ${
-          isBookmarked
-            ? 'border-[#8B261D]/40 bg-[#8B261D]/8 text-[#8B261D] dark:border-[#D97062]/45 dark:bg-[#D97062]/12 dark:text-[#E28376]'
-            : 'border-stone-200 dark:border-stone-800 text-[#44403C] dark:text-[#D6CFC5] hover:border-stone-300 dark:hover:border-stone-700'
-        }`}
-      >
-        {isBookmarked ? (
-          <BookmarkCheck className="w-3.5 h-3.5" />
-        ) : (
-          <Bookmark className="w-3.5 h-3.5" />
-        )}
-      </button>
+      {bookmarkButton}
     </div>
   );
 
@@ -169,7 +173,7 @@ export function EntryCanvas({
     <article className="py-6 px-6 lg:px-10 max-w-5xl">
       {/* Quiet Entry Action & History Row */}
       {!compactHeader && (
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-stone-200 dark:border-stone-800">
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-stone-200 dark:border-stone-800">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6E655D] dark:text-[#A8A095]">
             <div className="flex items-center gap-1">
               <button
@@ -200,10 +204,8 @@ export function EntryCanvas({
       )}
 
       {/* Headword Block */}
-      <header
-        className={compactHeader ? 'mb-8 flex items-start justify-between gap-4' : 'mb-8'}
-      >
-        <div className={compactHeader ? 'min-w-0' : undefined}>
+      <header className="mb-8 flex items-start justify-between gap-4">
+        <div className="min-w-0">
           {scriptDisplay !== 'wylie' && entry.tibetan && (
             <h1
               className={`font-tibetan leading-[1.45] font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words ${
@@ -239,7 +241,11 @@ export function EntryCanvas({
           )}
         </div>
 
-        {compactHeader && <div className="shrink-0">{actionButtons}</div>}
+        {compactHeader ? (
+          <div className="shrink-0">{actionButtons}</div>
+        ) : (
+          <div className="md:hidden shrink-0">{bookmarkButton}</div>
+        )}
       </header>
 
       {/* Lexicon Definitions */}

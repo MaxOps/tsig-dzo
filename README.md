@@ -2,6 +2,8 @@
 
 A Tibetan–English and Tibetan dictionary workbench uniting the **Rangjung Yeshe**, **Ives Waldo**, **84000**, and **Bod Rgya Tshig Mdzod Chen Mo** lexicons. It combines all four complete source dictionaries into a single fast, searchable interface with bidirectional EWTS Wylie ↔ Tibetan Unicode conversion, Sanskrit equivalents, inline cross-reference navigation, side-by-side comparison, and Tibetan phrase segmentation.
 
+See it in action at: [tsig.dzodchenmo.workers.dev/](https://tsig.dzodchenmo.workers.dev/)
+
 ## Corpus Scope
 
 - **Rangjung Yeshe Dictionary** (`data/02-RangjungYeshe`) — 73,729 entries

@@ -472,15 +472,40 @@ export default function App() {
               {/* Quiet Corpus Metadata Line */}
               {meta && (
                 <p className="mt-3.5 text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
-                  <span>{meta.ryEntries.toLocaleString()} Rangjung Yeshe</span>
+                  <span>
+                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                      {meta.ryEntries.toLocaleString()}
+                    </span>{' '}
+                    Rangjung Yeshe
+                  </span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.iwEntries.toLocaleString()} Ives Waldo</span>
+                  <span>
+                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                      {meta.iwEntries.toLocaleString()}
+                    </span>{' '}
+                    Ives Waldo
+                  </span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.e84Headwords.toLocaleString()} 84000</span>
+                  <span>
+                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                      {meta.e84Headwords.toLocaleString()}
+                    </span>{' '}
+                    84000
+                  </span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.tcmHeadwords.toLocaleString()} Tshig Mdzod Chen Mo</span>
+                  <span>
+                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                      {meta.tcmHeadwords.toLocaleString()}
+                    </span>{' '}
+                    Tshig Mdzod Chen Mo
+                  </span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.sharedHeadwords.toLocaleString()} in all four</span>
+                  <span>
+                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                      {meta.sharedHeadwords.toLocaleString()}
+                    </span>{' '}
+                    in all four
+                  </span>
                 </p>
               )}
             </section>
@@ -493,13 +518,18 @@ export default function App() {
                   <div>
                     <div className="flex items-baseline justify-between gap-2 pb-3 mb-1 border-b border-stone-200/80 dark:border-stone-800/80 text-xs text-[#6E655D] dark:text-[#A8A095]">
                       <span className="tabular-nums">
-                        {searching
-                          ? 'Searching…'
-                          : searchData
-                          ? `${searchData.total.toLocaleString()} ${
-                              searchData.total === 1 ? 'match' : 'matches'
-                            } · ${searchData.detectedMode}`
-                          : 'Waiting…'}
+                        {searching ? (
+                          'Searching…'
+                        ) : searchData ? (
+                          <>
+                            <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                              {searchData.total.toLocaleString()}
+                            </span>{' '}
+                            {searchData.total === 1 ? 'match' : 'matches'} · {searchData.detectedMode}
+                          </>
+                        ) : (
+                          'Waiting…'
+                        )}
                       </span>
                     </div>
 

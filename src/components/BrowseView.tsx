@@ -120,7 +120,10 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
             />
           </div>
           <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums whitespace-nowrap">
-            {total.toLocaleString()} {total === 1 ? 'headword' : 'headwords'}
+            <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+              {total.toLocaleString()}
+            </span>{' '}
+            {total === 1 ? 'headword' : 'headwords'}
           </span>
         </div>
 

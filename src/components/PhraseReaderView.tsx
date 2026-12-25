@@ -20,7 +20,7 @@ import type {
 import {formatCompactSource} from '../lib/textParser';
 import {EntryCanvas} from './EntryCanvas';
 
-type LexiconId = 'ry' | 'iw' | '84000';
+type LexiconId = 'ry' | 'iw' | '84000' | 'tcm';
 
 const ALL_LEXICONS: ReadonlyArray<{
   id: LexiconId;
@@ -44,6 +44,12 @@ const ALL_LEXICONS: ReadonlyArray<{
     label: '84000',
     activeClass:
       'bg-[#1E3A5F]/10 text-[#1E3A5F] border-[#1E3A5F]/40 dark:bg-[#93B5E1]/15 dark:text-[#93B5E1] dark:border-[#93B5E1]/45',
+  },
+  {
+    id: 'tcm',
+    label: 'Tshig Mdzod Chen Mo',
+    activeClass:
+      'bg-[#7C4A03]/10 text-[#7C4A03] border-[#7C4A03]/40 dark:bg-[#E5B567]/15 dark:text-[#E5B567] dark:border-[#E5B567]/45',
   },
 ];
 
@@ -225,7 +231,7 @@ export function PhraseReaderView({
   onToggleSaveExplanation,
 }: PhraseReaderViewProps) {
   const [input, setInput] = useState(EXAMPLE_PASSAGES[1].tibetan);
-  const [selectedDicts, setSelectedDicts] = useState<LexiconId[]>(['ry', 'iw', '84000']);
+  const [selectedDicts, setSelectedDicts] = useState<LexiconId[]>(['ry', 'iw', '84000', 'tcm']);
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [selectedSegment, setSelectedSegment] = useState<AnalysisSegment | null>(null);
   const [entry, setEntry] = useState<EntryDetail | null>(null);
@@ -376,7 +382,7 @@ export function PhraseReaderView({
   };
 
   const handleSelectAll = () => {
-    const next: LexiconId[] = ['ry', 'iw', '84000'];
+    const next: LexiconId[] = ['ry', 'iw', '84000', 'tcm'];
     setSelectedDicts(next);
     if (analysis && input.trim()) {
       void runAnalysis(input, next);
@@ -430,13 +436,16 @@ export function PhraseReaderView({
     const inRy = active.has('ry') && entry.inRy;
     const inIw = active.has('iw') && entry.inIw;
     const in84000 = active.has('84000') && entry.in84000;
+    const inTcm = active.has('tcm') && entry.inTcm;
     return {
       ...entry,
       inRy,
       inIw,
       in84000,
+      inTcm,
       ry: inRy ? entry.ry : [],
       iw: inIw ? entry.iw : [],
+      tcm: inTcm ? entry.tcm : [],
       e84Entries: in84000 ? entry.e84Entries : [],
       e84Sanskrit: in84000 ? entry.e84Sanskrit : [],
       e84Synonyms: in84000 ? entry.e84Synonyms : [],
@@ -447,7 +456,8 @@ export function PhraseReaderView({
     Boolean(scopedEntry) &&
     !scopedEntry!.inRy &&
     !scopedEntry!.inIw &&
-    !scopedEntry!.in84000;
+    !scopedEntry!.in84000 &&
+    !scopedEntry!.inTcm;
 
   const matchedCount =
     analysis?.segments.filter((s) => !s.isPunctuation && s.found).length ?? 0;
@@ -742,14 +752,20 @@ export function PhraseReaderView({
                         {seg.text}
                       </div>
                     )}
-                    <div className="text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug">
+                    <div
+                      className={
+                        seg.found && !seg.ryPreview && !seg.iwPreview && !seg.e84Preview && seg.tcmPreview
+                          ? 'font-tibetan text-[13px] leading-[1.6] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2'
+                          : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
+                      }
+                    >
                       {seg.found
-                        ? seg.ryPreview || seg.iwPreview || seg.e84Preview
+                        ? seg.ryPreview || seg.iwPreview || seg.e84Preview || seg.tcmPreview
                         : 'No match in selected scope'}
                     </div>
                     {seg.found && (
                       <div className="text-[10.5px] text-[#8B261D] dark:text-[#E28376] mt-1">
-                        {formatCompactSource(seg.inRy, seg.inIw, seg.in84000)}
+                        {formatCompactSource(seg.inRy, seg.inIw, seg.in84000, seg.inTcm)}
                       </div>
                     )}
                   </button>

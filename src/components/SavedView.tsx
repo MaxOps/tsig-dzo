@@ -54,6 +54,7 @@ export function SavedView({
       b.ryPreview.toLowerCase().includes(q) ||
       b.iwPreview.toLowerCase().includes(q) ||
       (b.e84Preview || '').toLowerCase().includes(q) ||
+      (b.tcmPreview || '').includes(q) ||
       b.note.toLowerCase().includes(q)
     );
   });
@@ -80,6 +81,7 @@ export function SavedView({
       'Rangjung Yeshe / Translation',
       'Ives Waldo / Explanation',
       '84000',
+      'Tshig Mdzod Chen Mo',
       'Notes',
     ].join(',');
     const termRows = bookmarks.map((b) =>
@@ -87,10 +89,11 @@ export function SavedView({
         escapeCsvCell('entry'),
         escapeCsvCell(b.tibetan),
         escapeCsvCell(b.wylie),
-        escapeCsvCell(formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000))),
+        escapeCsvCell(formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000), Boolean(b.inTcm))),
         escapeCsvCell(b.ryPreview),
         escapeCsvCell(b.iwPreview),
         escapeCsvCell(b.e84Preview || ''),
+        escapeCsvCell(b.tcmPreview || ''),
         escapeCsvCell(b.note),
       ].join(',')
     );
@@ -102,6 +105,7 @@ export function SavedView({
         escapeCsvCell('Dharmamitra'),
         escapeCsvCell(ex.translation),
         escapeCsvCell(ex.explanation.replace(/\s+/g, ' ').trim()),
+        escapeCsvCell(''),
         escapeCsvCell(''),
         escapeCsvCell(ex.note),
       ].join(',')
@@ -119,10 +123,13 @@ export function SavedView({
       sections.push('## Dictionary Entries', '');
       for (const b of bookmarks) {
         sections.push(`### ${b.tibetan} (${b.wylie})`);
-        sections.push(`Sources: ${formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000))}`);
+        sections.push(
+          `Sources: ${formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000), Boolean(b.inTcm))}`
+        );
         if (b.ryPreview) sections.push(`- **Rangjung Yeshe:** ${b.ryPreview}`);
         if (b.iwPreview) sections.push(`- **Ives Waldo:** ${b.iwPreview}`);
         if (b.e84Preview) sections.push(`- **84000:** ${b.e84Preview}`);
+        if (b.tcmPreview) sections.push(`- **Tshig Mdzod Chen Mo:** ${b.tcmPreview}`);
         if (b.note) sections.push(`- **Notes:** ${b.note}`);
         sections.push('');
       }
@@ -189,9 +196,9 @@ export function SavedView({
       {totalSaved === 0 ? (
         <div className="py-16 max-w-md">
           <p className="text-sm text-[#44403C] dark:text-[#C8C0B4] leading-relaxed">
-            No saved items yet. Click <strong>Save</strong> on any Rangjung Yeshe, Ives Waldo, or
-            84000 entry—or on any <strong>English Explained</strong> passage in the Phrase
-            Reader—to keep it here with your personal notes.
+            No saved items yet. Click <strong>Save</strong> on any Rangjung Yeshe, Ives Waldo,
+            84000, or Tshig Mdzod Chen Mo entry—or on any <strong>English Explained</strong>{' '}
+            passage in the Phrase Reader—to keep it here with your personal notes.
           </p>
         </div>
       ) : (
@@ -315,7 +322,12 @@ export function SavedView({
                         </div>
                       </button>
                       <p className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
-                        {formatSourceLabel(item.inRy, item.inIw, Boolean(item.in84000))}
+                        {formatSourceLabel(
+                          item.inRy,
+                          item.inIw,
+                          Boolean(item.in84000),
+                          Boolean(item.inTcm)
+                        )}
                       </p>
                       <div className="flex items-center gap-4 mt-3 text-xs">
                         <button
@@ -360,6 +372,16 @@ export function SavedView({
                             84000
                           </span>
                           {item.e84Preview}
+                        </p>
+                      )}
+                      {item.tcmPreview && (
+                        <p className="text-sm text-[#292524] dark:text-[#E7E2D9] leading-relaxed">
+                          <span className="text-xs font-medium text-[#7C4A03] dark:text-[#E5B567] mr-2">
+                            TCM
+                          </span>
+                          <span className="font-tibetan text-[16px] leading-[1.8]">
+                            {item.tcmPreview}
+                          </span>
                         </p>
                       )}
                       <textarea

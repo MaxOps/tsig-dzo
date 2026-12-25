@@ -14,12 +14,14 @@ export function SourcesView({meta}: SourcesViewProps) {
           Lexicon scope &amp; attribution
         </p>
         <h1 className="font-display text-[clamp(2rem,3.5vw,3rem)] leading-[1.12] text-[#1C1917] dark:text-[#F2EFE9] text-balance">
-          Rangjung Yeshe, Ives Waldo, and 84000
+          Rangjung Yeshe, Ives Waldo, 84000, and Tshig Mdzod Chen Mo
         </h1>
         <p className="text-[15px] text-[#57534E] dark:text-[#A8A095] mt-3 leading-relaxed">
-          This workspace unites three foundational Tibetan–English Buddhist lexicons—loaded
-          directly from their complete pipe-delimited source editions so searches, Sanskrit
-          equivalents, and cross-references resolve immediately against every authentic entry.
+          This workspace unites four foundational Tibetan Buddhist lexicons—three
+          Tibetan–English glossaries alongside the monolingual Tibetan{' '}
+          <em>Bod rgya tshig mdzod chen mo</em> rendered directly in Tibetan script—loaded from
+          their complete pipe-delimited source editions so searches, Sanskrit equivalents, and
+          cross-references resolve immediately against every authentic entry.
         </p>
       </div>
 
@@ -41,7 +43,7 @@ export function SourcesView({meta}: SourcesViewProps) {
 
       {/* Real Exact Corpus Figures */}
       {meta && (
-        <section className="grid grid-cols-2 md:grid-cols-5 gap-6 py-6 border-y border-stone-200 dark:border-stone-800 mb-10">
+        <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6 py-6 border-y border-stone-200 dark:border-stone-800 mb-10">
           <div>
             <div className="font-display text-3xl font-medium text-[#1C1917] dark:text-[#F2EFE9] tabular-nums">
               {meta.totalHeadwords.toLocaleString()}
@@ -75,18 +77,26 @@ export function SourcesView({meta}: SourcesViewProps) {
             </div>
           </div>
           <div>
+            <div className="font-display text-3xl font-medium text-[#7C4A03] dark:text-[#E5B567] tabular-nums">
+              {meta.tcmHeadwords.toLocaleString()}
+            </div>
+            <div className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
+              Tshig Mdzod Chen Mo
+            </div>
+          </div>
+          <div>
             <div className="font-display text-3xl font-medium text-[#1C1917] dark:text-[#F2EFE9] tabular-nums">
               {meta.sharedHeadwords.toLocaleString()}
             </div>
             <div className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
-              Shared in all 3
+              Shared in all 4
             </div>
           </div>
         </section>
       )}
 
       {/* Lexicon Descriptions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-9 mb-12">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-9 mb-12">
         <section>
           <h2 className="font-display text-2xl font-semibold text-[#8B261D] dark:text-[#E28376] pb-2 border-b border-[#8B261D]/25 dark:border-[#D97062]/30 mb-4">
             Rangjung Yeshe
@@ -132,6 +142,25 @@ export function SourcesView({meta}: SourcesViewProps) {
               : '43-84000Dict · 44-84000Definitions · 45-84000Synonyms · 46-84000Skt'}
           </p>
         </section>
+
+        <section>
+          <h2 className="font-display text-2xl font-semibold text-[#7C4A03] dark:text-[#E5B567] pb-2 border-b border-[#7C4A03]/25 dark:border-[#E5B567]/30 mb-4">
+            Tshig Mdzod Chen Mo
+            <span className="font-tibetan text-base font-normal opacity-85 ml-2.5">
+              ཚིག་མཛོད་ཆེན་མོ།
+            </span>
+          </h2>
+          <p className="text-sm leading-relaxed text-[#292524] dark:text-[#E7E2D9] mb-3">
+            The Tibetan-language definitions from the landmark <em>Bod rgya tshig mdzod chen mo</em>{' '}
+            (Great Tibetan–Chinese Dictionary), edited by Zhang Yisun and scholars in Lhasa and
+            Beijing. Entries are converted from EWTS Wylie into Tibetan Unicode script for direct
+            reading alongside English glossaries.
+          </p>
+          <p className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
+            25-tshig-mdzod-chen-mo-Tib ·{' '}
+            {meta ? `${meta.tcmHeadwords.toLocaleString()} headwords` : ''}
+          </p>
+        </section>
       </div>
 
       {/* Notation Guide & Open Source Credit */}
@@ -168,6 +197,15 @@ export function SourcesView({meta}: SourcesViewProps) {
                 <em>text</em>) with Sanskrit equivalents and direct authority links where provided.
               </dd>
             </div>
+            <div className="flex gap-4">
+              <dt className="font-mono-ref text-xs text-[#7C4A03] dark:text-[#E5B567] w-24 shrink-0 pt-0.5">
+                TCM
+              </dt>
+              <dd className="text-[#44403C] dark:text-[#C8C0B4]">
+                Monolingual Tibetan definitions from <em>Bod rgya tshig mdzod chen mo</em>,
+                converted into Tibetan script and indexed by Tibetan/Wylie headword.
+              </dd>
+            </div>
           </dl>
         </div>
 
@@ -181,9 +219,8 @@ export function SourcesView({meta}: SourcesViewProps) {
             Copyright of each dictionary remains with its respective authors and editors.
           </p>
           <p className="text-sm text-[#44403C] dark:text-[#C8C0B4] leading-relaxed">
-            Additional lexicons—such as Hopkins, Jim Valby, Dan Martin, Mahāvyutpatti, or{' '}
-            <em>Bod rgya tshig mdzod chen mo</em>—can be layered into the same unified index
-            whenever you are ready to expand further.
+            Additional lexicons—such as Hopkins, Jim Valby, Dan Martin, or Mahāvyutpatti—can be
+            layered into the same unified index whenever you are ready to expand further.
           </p>
         </div>
       </section>

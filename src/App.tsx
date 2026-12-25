@@ -130,7 +130,10 @@ export default function App() {
         currentEntryWylieRef.current = null;
         setEntry(null);
         setMissingTerm(err.wylie || wylie);
-        setEntryError(err.error || 'No exact entry found in Rangjung Yeshe, Ives Waldo, or 84000.');
+        setEntryError(
+          err.error ||
+            'No exact entry found in Rangjung Yeshe, Ives Waldo, 84000, or Tshig Mdzod Chen Mo.'
+        );
       } else {
         const data: EntryDetail = await resp.json();
         if (reqId !== entryRequestIdRef.current) return;
@@ -279,11 +282,13 @@ export default function App() {
         inRy: item.inRy,
         inIw: item.inIw,
         in84000: item.in84000,
+        inTcm: item.inTcm,
         ryPreview: item.ry[0] ? stripMarkupForExport(item.ry[0]).slice(0, 260) : '',
         iwPreview: item.iw[0] ? stripMarkupForExport(item.iw[0]).slice(0, 260) : '',
         e84Preview: item.e84Entries[0]
           ? stripMarkupForExport(item.e84Entries[0].text).slice(0, 260)
           : '',
+        tcmPreview: item.tcm[0] ? item.tcm[0].slice(0, 260) : '',
         note: '',
         savedAt: new Date().toISOString(),
       };
@@ -440,7 +445,7 @@ export default function App() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search Wylie (rig pa), Tibetan Unicode (རིག་པ), or English (emptiness)…"
-                  aria-label="Search Rangjung Yeshe, Ives Waldo, and 84000 dictionaries"
+                  aria-label="Search Rangjung Yeshe, Ives Waldo, 84000, and Tshig Mdzod Chen Mo dictionaries"
                   className="w-full pl-11 pr-20 py-3.5 text-[16px] bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-[#8A8076] dark:placeholder:text-[#78716C] focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062] transition-colors"
                 />
                 {query ? (
@@ -477,10 +482,11 @@ export default function App() {
                     {(
                       [
                         {id: 'all', label: 'All Sources'},
-                        {id: 'shared', label: 'In All 3'},
+                        {id: 'shared', label: 'In All 4'},
                         {id: 'ry', label: 'Rangjung Yeshe'},
                         {id: 'iw', label: 'Ives Waldo'},
                         {id: '84000', label: '84000'},
+                        {id: 'tcm', label: 'Tshig Mdzod Chen Mo'},
                       ] as const
                     ).map((opt) => (
                       <button
@@ -558,9 +564,11 @@ export default function App() {
                   <span aria-hidden="true" className="mx-2">·</span>
                   <span>{meta.iwEntries.toLocaleString()} Ives Waldo</span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.e84Headwords.toLocaleString()} 84000 headwords</span>
+                  <span>{meta.e84Headwords.toLocaleString()} 84000</span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.sharedHeadwords.toLocaleString()} in all three</span>
+                  <span>{meta.tcmHeadwords.toLocaleString()} Tshig Mdzod Chen Mo</span>
+                  <span aria-hidden="true" className="mx-2">·</span>
+                  <span>{meta.sharedHeadwords.toLocaleString()} in all four</span>
                 </p>
               )}
             </section>
@@ -626,7 +634,7 @@ export default function App() {
                                   </span>
                                 )}
                                 <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                                  {formatCompactSource(hit.inRy, hit.inIw, hit.in84000)}
+                                  {formatCompactSource(hit.inRy, hit.inIw, hit.in84000, hit.inTcm)}
                                 </span>
                               </div>
                               {scriptDisplay === 'both' && (
@@ -634,7 +642,13 @@ export default function App() {
                                   {hit.wylie}
                                 </p>
                               )}
-                              <p className="text-xs text-[#6E655D] dark:text-[#A8A095] line-clamp-2 mt-1 leading-snug">
+                              <p
+                                className={
+                                  hit.previewSource === 'tcm'
+                                    ? 'font-tibetan text-[13.5px] leading-[1.65] text-[#6E655D] dark:text-[#A8A095] line-clamp-2 mt-1'
+                                    : 'text-xs text-[#6E655D] dark:text-[#A8A095] line-clamp-2 mt-1 leading-snug'
+                                }
+                              >
                                 {hit.preview}
                               </p>
                             </button>
@@ -735,8 +749,8 @@ export default function App() {
       <footer className="border-t border-stone-200 dark:border-stone-800 mt-10">
         <div className="max-w-[1380px] mx-auto px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
           <p>
-            Tsig Dzöd · Rangjung Yeshe, Ives Waldo &amp; 84000 lexicons · Copyright remains with
-            respective authors and editors.
+            Tsig Dzöd · Rangjung Yeshe, Ives Waldo, 84000 &amp; Tshig Mdzod Chen Mo lexicons ·
+            Copyright remains with respective authors and editors.
           </p>
           <div className="flex items-center gap-5 shrink-0">
             <button

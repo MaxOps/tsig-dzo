@@ -21,6 +21,7 @@ const SOURCES = {
   e84Defs: {file: path.join(DATA_DIR, '44-84000Definitions'), url: `${GITHUB_RAW_BASE}/44-84000Definitions`, label: '84000 Definitions'},
   e84Syn: {file: path.join(DATA_DIR, '45-84000Synonyms'), url: `${GITHUB_RAW_BASE}/45-84000Synonyms`, label: '84000 Synonyms'},
   e84Skt: {file: path.join(DATA_DIR, '46-84000Skt'), url: `${GITHUB_RAW_BASE}/46-84000Skt`, label: '84000 Sanskrit'},
+  tcm: {file: path.join(DATA_DIR, '25-tshig-mdzod-chen-mo-Tib'), url: `${GITHUB_RAW_BASE}/25-tshig-mdzod-chen-mo-Tib`, label: 'Tshig Mdzod Chen Mo'},
 } as const;
 
 type DictKey = keyof typeof SOURCES;
@@ -58,6 +59,7 @@ interface RecordBuilder {
   e84Defs: string[];
   e84Syn: string[];
   e84Skt: string[];
+  tcm: string[];
 }
 
 function cleanWylieKey(raw: string): string {
@@ -93,15 +95,40 @@ function strip84000CategoryTag(raw: string): string {
     .trim();
 }
 
-function truncatePreview(text: string, maxLen = 135): string {
-  const flat = strip84000CategoryTag(text)
-    .replace(/\{([^}]+)\}/g, '$1')
-    .replace(/\s+/g, ' ')
+function convertTcmToTibetan(raw: string): string {
+  return raw
+    .replace(/\{([^}]*)\}/g, (_m, inner: string) => {
+      const normalized = inner.replace(/,/g, ' / ').replace(/\s+/g, ' ').trim();
+      try {
+        return ' ' + ewts.to_unicode(normalized).trim() + ' ';
+      } catch {
+        return ' ' + normalized + ' ';
+      }
+    })
+    .replace(/་\s*།/g, '།')
+    .replace(/།\s*་/g, '། ')
+    .replace(/([གཤ])\s*།/g, '$1 ')
+    .replace(/།\s*།/g, '།')
+    .replace(/།(?=[\u0F00-\u0FFF])/g, '། ')
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/(\d\))\s+/g, '$1 ')
+    .replace(/\s{2,}/g, ' ')
     .trim();
+}
+
+function truncatePreview(text: string, maxLen = 135, isTcm = false): string {
+  const flat = isTcm
+    ? text.replace(/\s+/g, ' ').trim()
+    : strip84000CategoryTag(text)
+        .replace(/\{([^}]+)\}/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
   if (flat.length <= maxLen) return flat;
   const sliced = flat.slice(0, maxLen);
   const lastSpace = sliced.lastIndexOf(' ');
-  return (lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced).trimEnd() + '…';
+  const lastTsek = isTcm ? sliced.lastIndexOf('་') : -1;
+  const cut = Math.max(lastSpace, lastTsek);
+  return (cut > maxLen * 0.55 ? sliced.slice(0, cut) : sliced).trimEnd() + '…';
 }
 
 function toTibetan(wylie: string): string {
@@ -196,6 +223,7 @@ async function main() {
     e84Defs: 0,
     e84Syn: 0,
     e84Skt: 0,
+    tcm: 0,
   };
 
   for (const key of Object.keys(SOURCES) as DictKey[]) {
@@ -223,6 +251,7 @@ async function main() {
           e84Defs: [],
           e84Syn: [],
           e84Skt: [],
+          tcm: [],
         };
         byKey.set(wylie, rec);
       }
@@ -246,6 +275,7 @@ async function main() {
   let ryHeadwords = 0;
   let iwHeadwords = 0;
   let e84Headwords = 0;
+  let tcmHeadwords = 0;
   let sharedHeadwords = 0;
 
   const MAX_CHUNK_BYTES = 3.5 * 1024 * 1024; // ~3.5 MB per file for safe D1 upload
@@ -259,7 +289,7 @@ async function main() {
   const flushBatch = () => {
     if (batchValues.length === 0) return;
     const stmt =
-      'INSERT INTO entries (id, wylie, wylie_lower, tibetan, letter, syllable_count, in_ry, in_iw, in_84000, in_all, source_count, preview_ry, preview_iw, preview_84000, ry_count, iw_count, e84_count, ry_json, iw_json, e84_entries_json, e84_skt_json, e84_syn_json, ry_text, iw_text, e84_text) VALUES\n' +
+      'INSERT INTO entries (id, wylie, wylie_lower, tibetan, letter, syllable_count, in_ry, in_iw, in_84000, in_tcm, in_all, source_count, preview_ry, preview_iw, preview_84000, preview_tcm, ry_count, iw_count, e84_count, tcm_count, ry_json, iw_json, e84_entries_json, e84_skt_json, e84_syn_json, tcm_json, ry_text, iw_text, e84_text) VALUES\n' +
       batchValues.join(',\n') +
       ';\n';
     chunkLines.push(stmt);
@@ -283,12 +313,14 @@ async function main() {
     inRy: boolean;
     inIw: boolean;
     in84000: boolean;
+    inTcm: boolean;
     inAll: boolean;
     ryCount: number;
     iwCount: number;
     e84Count: number;
+    tcmCount: number;
     preview: string;
-    previewSource: 'ry' | 'iw' | '84000';
+    previewSource: 'ry' | 'iw' | '84000' | 'tcm';
     matchType: 'exact';
   }> = [];
   const featuredSet = new Set(FEATURED_WYLIE_TERMS);
@@ -303,12 +335,15 @@ async function main() {
       rec.e84Defs.length > 0 ||
       rec.e84Syn.length > 0 ||
       rec.e84Skt.length > 0;
-    const inAll = inRy && inIw && in84000;
-    const sourceCount = Number(inRy) + Number(inIw) + Number(in84000);
+    const tcmEntries = rec.tcm.map(convertTcmToTibetan);
+    const inTcm = tcmEntries.length > 0;
+    const inAll = inRy && inIw && in84000 && inTcm;
+    const sourceCount = Number(inRy) + Number(inIw) + Number(in84000) + Number(inTcm);
 
     if (inRy) ryHeadwords++;
     if (inIw) iwHeadwords++;
     if (in84000) e84Headwords++;
+    if (inTcm) tcmHeadwords++;
     if (inAll) sharedHeadwords++;
 
     const letter = getLetterBucket(rec.wylieLower);
@@ -327,31 +362,46 @@ async function main() {
     const e84PreviewSrc =
       rec.e84Dict[0] ?? rec.e84Defs[0] ?? rec.e84Skt[0] ?? rec.e84Syn[0] ?? '';
     const preview84000 = in84000 ? truncatePreview(e84PreviewSrc) : '';
+    const previewTcm = inTcm ? truncatePreview(tcmEntries[0], 135, true) : '';
 
     const ryText = toPlainSearchText(rec.ry);
     const iwText = toPlainSearchText(rec.iw);
     const e84Text = toPlainSearchText([...rec.e84Dict, ...rec.e84Defs, ...e84Skt]);
 
     if (featuredSet.has(rec.wylie)) {
-      const previewSource: 'ry' | 'iw' | '84000' = inRy ? 'ry' : inIw ? 'iw' : '84000';
+      const previewSource: 'ry' | 'iw' | '84000' | 'tcm' = inRy
+        ? 'ry'
+        : inIw
+        ? 'iw'
+        : in84000
+        ? '84000'
+        : 'tcm';
       featuredHits.push({
         wylie: rec.wylie,
         tibetan,
         inRy,
         inIw,
         in84000,
+        inTcm,
         inAll,
         ryCount: rec.ry.length,
         iwCount: rec.iw.length,
         e84Count: e84Entries.length,
+        tcmCount: tcmEntries.length,
         preview:
-          previewSource === 'ry' ? previewRy : previewSource === 'iw' ? previewIw : preview84000,
+          previewSource === 'ry'
+            ? previewRy
+            : previewSource === 'iw'
+            ? previewIw
+            : previewSource === '84000'
+            ? preview84000
+            : previewTcm,
         previewSource,
         matchType: 'exact',
       });
     }
 
-    const row = `(${id},${sqlString(rec.wylie)},${sqlString(rec.wylieLower)},${sqlString(tibetan)},${sqlString(letter)},${syllableCount},${inRy ? 1 : 0},${inIw ? 1 : 0},${in84000 ? 1 : 0},${inAll ? 1 : 0},${sourceCount},${sqlString(previewRy)},${sqlString(previewIw)},${sqlString(preview84000)},${rec.ry.length},${rec.iw.length},${e84Entries.length},${sqlString(JSON.stringify(rec.ry))},${sqlString(JSON.stringify(rec.iw))},${sqlString(JSON.stringify(e84Entries))},${sqlString(JSON.stringify(e84Skt))},${sqlString(JSON.stringify(e84SynKeys))},${sqlString(ryText)},${sqlString(iwText)},${sqlString(e84Text)})`;
+    const row = `(${id},${sqlString(rec.wylie)},${sqlString(rec.wylieLower)},${sqlString(tibetan)},${sqlString(letter)},${syllableCount},${inRy ? 1 : 0},${inIw ? 1 : 0},${in84000 ? 1 : 0},${inTcm ? 1 : 0},${inAll ? 1 : 0},${sourceCount},${sqlString(previewRy)},${sqlString(previewIw)},${sqlString(preview84000)},${sqlString(previewTcm)},${rec.ry.length},${rec.iw.length},${e84Entries.length},${tcmEntries.length},${sqlString(JSON.stringify(rec.ry))},${sqlString(JSON.stringify(rec.iw))},${sqlString(JSON.stringify(e84Entries))},${sqlString(JSON.stringify(e84Skt))},${sqlString(JSON.stringify(e84SynKeys))},${sqlString(JSON.stringify(tcmEntries))},${sqlString(ryText)},${sqlString(iwText)},${sqlString(e84Text)})`;
     batchValues.push(row);
 
     if (batchValues.length >= ROWS_PER_INSERT) {
@@ -388,6 +438,8 @@ async function main() {
     e84SktEntries: rawCounts.e84Skt,
     e84SynEntries: rawCounts.e84Syn,
     e84Headwords,
+    tcmEntries: rawCounts.tcm,
+    tcmHeadwords,
     sharedHeadwords,
     letterCounts,
     featured: orderedFeatured,

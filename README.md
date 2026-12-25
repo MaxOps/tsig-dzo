@@ -1,6 +1,6 @@
 # Tsig Dzöd
 
-A Tibetan–English dictionary workbench uniting the **Rangjung Yeshe**, **Ives Waldo**, and **84000** lexicons. It combines all three complete source dictionaries into a single fast, searchable interface with bidirectional EWTS Wylie ↔ Tibetan Unicode conversion, Sanskrit equivalents, inline cross-reference navigation, side-by-side comparison, and Tibetan phrase segmentation.
+A Tibetan–English and Tibetan dictionary workbench uniting the **Rangjung Yeshe**, **Ives Waldo**, **84000**, and **Bod Rgya Tshig Mdzod Chen Mo** lexicons. It combines all four complete source dictionaries into a single fast, searchable interface with bidirectional EWTS Wylie ↔ Tibetan Unicode conversion, Sanskrit equivalents, inline cross-reference navigation, side-by-side comparison, and Tibetan phrase segmentation.
 
 ## Corpus Scope
 
@@ -11,9 +11,10 @@ A Tibetan–English dictionary workbench uniting the **Rangjung Yeshe**, **Ives 
   - `data/44-84000Definitions` — 40,787 full glossary definitions with authority links
   - `data/45-84000Synonyms` — 11,273 synonym entries
   - `data/46-84000Skt` — 24,141 Sanskrit equivalent entries
-- **Combined index** — 172,979 unique headwords (4,306 shared across all three lexicons)
+- **Bod Rgya Tshig Mdzod Chen Mo** (`data/25-tshig-mdzod-chen-mo-Tib`) — 52,432 Tibetan-language entries (52,431 headwords), converted to Tibetan Unicode script
+- **Combined index** — 176,747 unique headwords (2,939 shared across all four lexicons)
 
-Dictionary data files are loaded into memory by the Express server at startup. If either file is missing in `data/`, the server automatically downloads it from [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary) on boot.
+Dictionary data files are loaded into memory by the Express server at startup. If any file is missing in `data/`, the server automatically downloads it from [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary) on boot.
 
 ## Running Locally
 
@@ -54,7 +55,7 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 
 - Press **`/`** anywhere outside an input field to jump to the search bar.
 - Enter **Wylie** (e.g., `rig pa`, `rdzogs pa chen po`), **Tibetan Unicode** (e.g., `སྟོང་པ་ཉིད`), or **English** (e.g., `emptiness`, `compassion`).
-- Use the **source filter** (`All Sources`, `In All 3`, `Rangjung Yeshe`, `Ives Waldo`, `84000`) tabs to narrow results; input type (Tibetan, Wylie, or English) is detected automatically.
+- Use the **source filter** (`All Sources`, `In All 4`, `Rangjung Yeshe`, `Ives Waldo`, `84000`, `Tshig Mdzod Chen Mo`) tabs to narrow results; input type (Tibetan, Wylie, or English) is detected automatically.
 - Toggle **Script display** (`Both`, `Tibetan`, `Wylie`) and **Light / Dark reading mode** from the toolbar.
 
 ### Reading & Cross-References
@@ -67,7 +68,7 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 ### Phrase Reader
 
 - Paste a Tibetan Unicode sentence or Wylie passage (or click an example passage) and choose **Analyze Phrase**.
-- Use the lexicon scope chips (**All**, **Rangjung Yeshe**, **Ives Waldo**, **84000**) to select all, any single dictionary, or any combination.
+- Use the lexicon scope chips (**All**, **Rangjung Yeshe**, **Ives Waldo**, **84000**, **Tshig Mdzod Chen Mo**) to select all, any single dictionary, or any combination.
 - The server splits clauses on shad/punctuation and runs **greedy longest-match segmentation** (up to 7 syllables per compound) against the selected lexicons.
 - Click any matched segment to inspect its full entries below, or click **Open in Dictionary** to continue browsing there.
 - Click **English Explained** to request a translation and key-term breakdown via Dharmamitra's public API (italicized Wylie terms matching your segmented passage link straight back to your local entries).
@@ -84,9 +85,9 @@ All endpoints are served by `server.ts`:
 | Endpoint | Description |
 | --- | --- |
 | `GET /api/meta` | Returns exact corpus counts, per-letter counts, and featured terms |
-| `GET /api/search?q=&mode=&dict=&limit=&offset=` | Searches by auto-detected mode, Wylie/Tibetan, or English (`dict`: `all`, `ry`, `iw`, `84000`, `shared`) |
-| `GET /api/entry?wylie=` | Returns full RY, IW & 84000 definitions, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
-| `GET /api/analyze?text=&dicts=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`) |
+| `GET /api/search?q=&mode=&dict=&limit=&offset=` | Searches by auto-detected mode, Wylie/Tibetan, or English (`dict`: `all`, `ry`, `iw`, `84000`, `tcm`, `shared`) |
+| `GET /api/entry?wylie=` | Returns full RY, IW, 84000 & TCM (Tibetan script) definitions, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
+| `GET /api/analyze?text=&dicts=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`, `tcm`) |
 | `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
 | `POST /api/explain` | Proxies Dharmamitra's public translation API for passage translations and key-term explanations (requires no API key) |
 
@@ -109,7 +110,7 @@ npx wrangler login
 # 2. Create the D1 database and copy the returned database_id into wrangler.toml
 npx wrangler d1 create tsig-dzod-db
 
-# 3. Generate SQL seed chunks + worker/meta.ts (26 files, ~85 MB total)
+# 3. Generate SQL seed chunks + worker/meta.ts (34 files, ~112.5 MB total)
 npm run cf:prepare
 
 # 4. (Optional) Seed and test locally with Wrangler
@@ -136,6 +137,7 @@ Both dictionaries use Christian Steinert's UTF-8 pipe-delimited format (`wylie|d
 - **Rangjung Yeshe Tibetan-English Dharma Dictionary** — compiled and edited by Erik Pema Kunsang and contributors at Rangjung Yeshe Publications and the Tsadra Foundation.
 - **Ives Waldo Tibetan-English Glossary** — compiled by Ives Waldo.
 - **84000 Glossary** — from *84000: Translating the Words of the Buddha*, including authority types (`term`, `person`, `place`, `text`), Sanskrit equivalents, synonyms, and links to original authority entries.
+- **Bod Rgya Tshig Mdzod Chen Mo** — Tibetan-language definitions from the Great Tibetan–Chinese Dictionary, edited by Zhang Yisun and scholars in Lhasa and Beijing, rendered in Tibetan Unicode script.
 - Raw pipe-delimited source editions sourced from Christian Steinert's open-source repository: [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary).
 - Wylie / Tibetan Unicode conversion powered by [`tibetan-ewts-converter`](https://github.com/rogerespel/ewts-js).
 - Optional **English Explained** mode powered by [Dharmamitra](https://dharmamitra.org)'s public translation API.

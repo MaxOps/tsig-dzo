@@ -94,16 +94,24 @@ export function EntryCanvas({
     return (
       <article className="py-16 px-6 lg:px-10">
         <p className="text-sm text-[#6E655D] dark:text-[#A8A095]">
-          Select a headword from the index to inspect Rangjung Yeshe, Ives Waldo, and 84000
-          definitions.
+          Select a headword from the index to inspect Rangjung Yeshe, Ives Waldo, 84000, and
+          Tshig Mdzod Chen Mo definitions.
         </p>
       </article>
     );
   }
 
   const activeSourceCount =
-    Number(entry.inRy) + Number(entry.inIw) + Number(entry.in84000);
-  const totalSenses = entry.ry.length + entry.iw.length + entry.e84Entries.length;
+    Number(entry.inRy) + Number(entry.inIw) + Number(entry.in84000) + Number(entry.inTcm);
+  const totalSenses =
+    entry.ry.length + entry.iw.length + entry.e84Entries.length + entry.tcm.length;
+  const lastActiveSource = entry.inTcm
+    ? 'tcm'
+    : entry.in84000
+    ? '84000'
+    : entry.inIw
+    ? 'iw'
+    : 'ry';
 
   return (
     <article className="py-6 px-6 lg:px-10 max-w-5xl">
@@ -131,7 +139,7 @@ export function EntryCanvas({
             </button>
           </div>
           <span aria-hidden="true">·</span>
-          <span>{formatSourceLabel(entry.inRy, entry.inIw, entry.in84000)}</span>
+          <span>{formatSourceLabel(entry.inRy, entry.inIw, entry.in84000, entry.inTcm)}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
             {totalSenses} {totalSenses === 1 ? 'definition' : 'definitions'}
@@ -344,7 +352,9 @@ export function EntryCanvas({
           <section
             aria-labelledby="e84-heading"
             className={
-              activeSourceCount === 3 && compareLayout === 'parallel'
+              activeSourceCount === 3 &&
+              compareLayout === 'parallel' &&
+              lastActiveSource === '84000'
                 ? 'xl:col-span-2'
                 : undefined
             }
@@ -442,6 +452,49 @@ export function EntryCanvas({
             )}
           </section>
         )}
+
+        {entry.inTcm && (
+          <section
+            aria-labelledby="tcm-heading"
+            className={
+              activeSourceCount === 3 &&
+              compareLayout === 'parallel' &&
+              lastActiveSource === 'tcm'
+                ? 'xl:col-span-2'
+                : undefined
+            }
+          >
+            <div className="flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#7C4A03]/25 dark:border-[#E5B567]/30">
+              <h2
+                id="tcm-heading"
+                className="font-display text-xl font-semibold text-[#7C4A03] dark:text-[#E5B567]"
+              >
+                Tshig Mdzod Chen Mo
+                <span className="font-tibetan text-base font-normal opacity-85 ml-2.5">
+                  ཚིག་མཛོད་ཆེན་མོ།
+                </span>
+              </h2>
+              <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums whitespace-nowrap shrink-0">
+                {entry.tcm.length} {entry.tcm.length === 1 ? 'entry' : 'entries'}
+              </span>
+            </div>
+
+            <div className="space-y-4">
+              {entry.tcm.map((def, idx) => (
+                <div key={idx} className={entry.tcm.length > 1 ? 'flex gap-3.5' : ''}>
+                  {entry.tcm.length > 1 && (
+                    <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[8px] shrink-0 w-5">
+                      {idx + 1}.
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1 font-tibetan text-[18.5px] leading-[1.95] text-[#1C1917] dark:text-[#F2EFE9] whitespace-pre-line">
+                    {def}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Component / Root Terms */}
@@ -469,7 +522,7 @@ export function EntryCanvas({
                     </span>
                   )}
                   <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                    {formatCompactSource(comp.inRy, comp.inIw, comp.in84000)}
+                    {formatCompactSource(comp.inRy, comp.inIw, comp.in84000, comp.inTcm)}
                   </span>
                 </div>
                 {scriptDisplay === 'both' && (
@@ -518,7 +571,7 @@ export function EntryCanvas({
                     {rel.preview}
                   </span>
                   <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                    {formatCompactSource(rel.inRy, rel.inIw, rel.in84000)}
+                    {formatCompactSource(rel.inRy, rel.inIw, rel.in84000, rel.inTcm)}
                   </span>
                 </div>
               </button>

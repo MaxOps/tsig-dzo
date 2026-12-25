@@ -68,24 +68,28 @@ export function tokenizeDefinition(text: string): DefinitionToken[] {
 export function formatSourceLabel(
   inRy: boolean,
   inIw: boolean,
-  in84000 = false
+  in84000 = false,
+  inTcm = false
 ): string {
   const parts: string[] = [];
   if (inRy) parts.push('Rangjung Yeshe');
   if (inIw) parts.push('Ives Waldo');
   if (in84000) parts.push('84000');
+  if (inTcm) parts.push('Tshig Mdzod Chen Mo');
   return parts.length > 0 ? parts.join(' · ') : 'Unindexed';
 }
 
 export function formatCompactSource(
   inRy: boolean,
   inIw: boolean,
-  in84000 = false
+  in84000 = false,
+  inTcm = false
 ): string {
   const parts: string[] = [];
   if (inRy) parts.push('RY');
   if (inIw) parts.push('IW');
   if (in84000) parts.push('84000');
+  if (inTcm) parts.push('TCM');
   return parts.length > 0 ? parts.join(' · ') : '—';
 }
 

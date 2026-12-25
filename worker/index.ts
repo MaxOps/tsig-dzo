@@ -28,7 +28,7 @@ export interface Env {
   ASSETS: Fetcher;
 }
 
-type LexiconSource = 'ry' | 'iw' | '84000';
+type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm';
 
 interface DbEntrySummary {
   wylie: string;
@@ -37,14 +37,17 @@ interface DbEntrySummary {
   in_ry: number;
   in_iw: number;
   in_84000: number;
+  in_tcm: number;
   in_all: number;
   source_count: number;
   preview_ry: string;
   preview_iw: string;
   preview_84000: string;
+  preview_tcm: string;
   ry_count: number;
   iw_count: number;
   e84_count: number;
+  tcm_count: number;
 }
 
 interface DbEntryFull extends DbEntrySummary {
@@ -53,13 +56,14 @@ interface DbEntryFull extends DbEntrySummary {
   e84_entries_json: string;
   e84_skt_json: string;
   e84_syn_json: string;
+  tcm_json: string;
 }
 
 const SUMMARY_COLS =
-  'e.wylie, e.tibetan, e.syllable_count, e.in_ry, e.in_iw, e.in_84000, e.in_all, e.source_count, e.preview_ry, e.preview_iw, e.preview_84000, e.ry_count, e.iw_count, e.e84_count';
+  'e.wylie, e.tibetan, e.syllable_count, e.in_ry, e.in_iw, e.in_84000, e.in_tcm, e.in_all, e.source_count, e.preview_ry, e.preview_iw, e.preview_84000, e.preview_tcm, e.ry_count, e.iw_count, e.e84_count, e.tcm_count';
 
 const FULL_COLS =
-  `${SUMMARY_COLS}, e.ry_json, e.iw_json, e.e84_entries_json, e.e84_skt_json, e.e84_syn_json`;
+  `${SUMMARY_COLS}, e.ry_json, e.iw_json, e.e84_entries_json, e.e84_skt_json, e.e84_syn_json, e.tcm_json`;
 
 const ewts = new EwtsConverter();
 const TIBETAN_REGEX = /[\u0F00-\u0FFF]/;
@@ -186,6 +190,7 @@ function dictWhereClause(dict: DictFilter, alias = 'e'): string {
   if (dict === 'ry') return `${alias}.in_ry = 1`;
   if (dict === 'iw') return `${alias}.in_iw = 1`;
   if (dict === '84000') return `${alias}.in_84000 = 1`;
+  if (dict === 'tcm') return `${alias}.in_tcm = 1`;
   if (dict === 'shared') return `${alias}.in_all = 1`;
   return '1 = 1';
 }
@@ -198,7 +203,8 @@ function rowToSearchHit(
   const inRy = row.in_ry === 1;
   const inIw = row.in_iw === 1;
   const in84000 = row.in_84000 === 1;
-  let previewSource: 'ry' | 'iw' | '84000' = 'ry';
+  const inTcm = row.in_tcm === 1;
+  let previewSource: 'ry' | 'iw' | '84000' | 'tcm' = 'ry';
   let preview = row.preview_ry;
 
   if (dict === 'iw' && inIw) {
@@ -207,13 +213,19 @@ function rowToSearchHit(
   } else if (dict === '84000' && in84000) {
     previewSource = '84000';
     preview = row.preview_84000;
+  } else if (dict === 'tcm' && inTcm) {
+    previewSource = 'tcm';
+    preview = row.preview_tcm;
   } else if (!inRy) {
     if (inIw) {
       previewSource = 'iw';
       preview = row.preview_iw;
-    } else {
+    } else if (in84000) {
       previewSource = '84000';
       preview = row.preview_84000;
+    } else {
+      previewSource = 'tcm';
+      preview = row.preview_tcm;
     }
   }
 
@@ -223,10 +235,12 @@ function rowToSearchHit(
     inRy,
     inIw,
     in84000,
+    inTcm,
     inAll: row.in_all === 1,
     ryCount: row.ry_count,
     iwCount: row.iw_count,
     e84Count: row.e84_count,
+    tcmCount: row.tcm_count,
     preview,
     previewSource,
     matchType,
@@ -356,6 +370,8 @@ async function searchEnglish(
   limit: number,
   offset: number
 ): Promise<{results: SearchHit[]; total: number}> {
+  // Tshig Mdzod Chen Mo is Tibetan-only and excluded from English FTS5 search
+  if (dict === 'tcm') return {total: 0, results: []};
   const ftsQuery = buildFtsQuery(rawQuery, dict);
   if (!ftsQuery) return {total: 0, results: []};
 
@@ -409,7 +425,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
   const result = new Set<LexiconSource>();
   for (const part of raw.toLowerCase().split(',')) {
     const trimmed = part.trim();
-    if (trimmed === 'ry' || trimmed === 'iw' || trimmed === '84000') {
+    if (trimmed === 'ry' || trimmed === 'iw' || trimmed === '84000' || trimmed === 'tcm') {
       result.add(trimmed);
     }
   }
@@ -417,6 +433,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
     result.add('ry');
     result.add('iw');
     result.add('84000');
+    result.add('tcm');
   }
   return result;
 }
@@ -425,7 +442,8 @@ function rowInSources(row: DbEntrySummary, sources: Set<LexiconSource>): boolean
   return (
     (sources.has('ry') && row.in_ry === 1) ||
     (sources.has('iw') && row.in_iw === 1) ||
-    (sources.has('84000') && row.in_84000 === 1)
+    (sources.has('84000') && row.in_84000 === 1) ||
+    (sources.has('tcm') && row.in_tcm === 1)
   );
 }
 
@@ -478,10 +496,12 @@ async function handleAnalyze(
         inRy: false,
         inIw: false,
         in84000: false,
+        inTcm: false,
         inAll: false,
         ryPreview: '',
         iwPreview: '',
         e84Preview: '',
+        tcmPreview: '',
       });
       continue;
     }
@@ -508,6 +528,7 @@ async function handleAnalyze(
         const showRy = sources.has('ry') && matchedRow.in_ry === 1;
         const showIw = sources.has('iw') && matchedRow.in_iw === 1;
         const show84 = sources.has('84000') && matchedRow.in_84000 === 1;
+        const showTcm = sources.has('tcm') && matchedRow.in_tcm === 1;
         segments.push({
           text: wylieText,
           wylie: matchedRow.wylie,
@@ -517,10 +538,12 @@ async function handleAnalyze(
           inRy: showRy,
           inIw: showIw,
           in84000: show84,
+          inTcm: showTcm,
           inAll: matchedRow.in_all === 1,
           ryPreview: showRy ? matchedRow.preview_ry : '',
           iwPreview: showIw ? matchedRow.preview_iw : '',
           e84Preview: show84 ? matchedRow.preview_84000 : '',
+          tcmPreview: showTcm ? matchedRow.preview_tcm : '',
         });
         idx += matchedLen;
       } else {
@@ -534,10 +557,12 @@ async function handleAnalyze(
           inRy: false,
           inIw: false,
           in84000: false,
+          inTcm: false,
           inAll: false,
           ryPreview: '',
           iwPreview: '',
           e84Preview: '',
+          tcmPreview: '',
         });
         idx += 1;
       }
@@ -651,7 +676,7 @@ export default {
         if (!row) {
           return jsonResponse(
             {
-              error: 'Term not found in Rangjung Yeshe, Ives Waldo, or 84000.',
+              error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, or Tshig Mdzod Chen Mo.',
               wylie: queryWylie,
               tibetan: toTibetan(queryWylie),
             },
@@ -664,6 +689,7 @@ export default {
         const e84Entries: E84Entry[] = JSON.parse(row.e84_entries_json);
         const e84Sanskrit: string[] = JSON.parse(row.e84_skt_json);
         const e84SynKeys: string[] = JSON.parse(row.e84_syn_json);
+        const tcm: string[] = JSON.parse(row.tcm_json);
 
         // Component sub-phrases
         const syllables = row.wylie.split(' ').filter(Boolean);
@@ -732,7 +758,8 @@ export default {
             inRy: r.in_ry === 1,
             inIw: r.in_iw === 1,
             in84000: r.in_84000 === 1,
-            preview: r.preview_ry || r.preview_iw || r.preview_84000,
+            inTcm: r.in_tcm === 1,
+            preview: r.preview_ry || r.preview_iw || r.preview_84000 || r.preview_tcm,
           }));
 
         return jsonResponse(
@@ -742,9 +769,11 @@ export default {
             inRy: row.in_ry === 1,
             inIw: row.in_iw === 1,
             in84000: row.in_84000 === 1,
+            inTcm: row.in_tcm === 1,
             inAll: row.in_all === 1,
             ry,
             iw,
+            tcm,
             e84Entries,
             e84Sanskrit,
             e84Synonyms: e84SynKeys.map((k) => {

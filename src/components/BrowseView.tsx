@@ -63,7 +63,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
             Alphabetical Wylie index
           </p>
           <h1 className="font-display text-[clamp(2rem,3.5vw,2.75rem)] leading-[1.15] text-[#1C1917] dark:text-[#F2EFE9]">
-            Browse all three lexicons
+            Browse all four lexicons
           </h1>
         </div>
 
@@ -76,10 +76,11 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
           {(
             [
               {id: 'all', label: 'All Sources'},
-              {id: 'shared', label: 'In All 3'},
+              {id: 'shared', label: 'In All 4'},
               {id: 'ry', label: 'Rangjung Yeshe'},
               {id: 'iw', label: 'Ives Waldo'},
               {id: '84000', label: '84000'},
+              {id: 'tcm', label: 'Tshig Mdzod Chen Mo'},
             ] as const
           ).map((opt) => (
             <button
@@ -201,7 +202,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
                   </span>
                 )}
                 <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                  {formatCompactSource(item.inRy, item.inIw, item.in84000)}
+                  {formatCompactSource(item.inRy, item.inIw, item.in84000, item.inTcm)}
                 </span>
               </div>
               {scriptDisplay === 'both' && (
@@ -209,7 +210,13 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
                   {item.wylie}
                 </p>
               )}
-              <p className="text-xs text-[#6E655D] dark:text-[#A8A095] line-clamp-2 mt-1 leading-relaxed">
+              <p
+                className={
+                  item.previewSource === 'tcm'
+                    ? 'font-tibetan text-[13.5px] leading-[1.65] text-[#6E655D] dark:text-[#A8A095] line-clamp-2 mt-1'
+                    : 'text-xs text-[#6E655D] dark:text-[#A8A095] line-clamp-2 mt-1 leading-relaxed'
+                }
+              >
                 {item.preview}
               </p>
             </button>

@@ -428,44 +428,9 @@ export default function App() {
           <div className="max-w-[1380px] mx-auto px-5 sm:px-6">
             {/* Search & Workspace Toolbar */}
             <section className="pt-6 pb-5 border-b border-stone-200 dark:border-stone-800">
-              <form onSubmit={handleSearchSubmit} className="relative max-w-4xl">
-                <Search
-                  className="w-4.5 h-4.5 text-[#6E655D] dark:text-[#A8A095] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search Wylie (rig pa), Tibetan Unicode (རིག་པ), or English (emptiness)…"
-                  aria-label="Search Rangjung Yeshe, Ives Waldo, 84000, and Tshig Mdzod Chen Mo dictionaries"
-                  className="w-full pl-11 pr-20 py-3.5 text-[16px] bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-[#8A8076] dark:placeholder:text-[#78716C] focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062] transition-colors"
-                />
-                {query ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuery('');
-                      searchInputRef.current?.focus();
-                    }}
-                    aria-label="Clear search"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <kbd
-                    aria-hidden="true"
-                    className="hidden sm:inline-block absolute right-3.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] font-mono-ref text-[#6E655D] dark:text-[#A8A095] border border-stone-200 dark:border-stone-700 rounded"
-                  >
-                    /
-                  </kbd>
-                )}
-              </form>
-
               {/* Workspace Controls Row */}
-              <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
+
+              <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                 <div className="flex flex-wrap items-center gap-3">
                   {/* Dictionary Source Selector */}
                   <div
@@ -502,6 +467,42 @@ export default function App() {
                 </div>
 
               </div>
+
+              <form onSubmit={handleSearchSubmit} className="relative max-w-4xl">
+                <Search
+                  className="w-4.5 h-4.5 text-[#6E655D] dark:text-[#A8A095] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search Wylie (rig pa), Tibetan Unicode (རིག་པ), or English (emptiness)…"
+                  aria-label="Search Rangjung Yeshe, Ives Waldo, 84000, and Tshig Mdzod Chen Mo dictionaries"
+                  className="w-full pl-11 pr-20 py-3.5 text-[16px] bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-[#8A8076] dark:placeholder:text-[#78716C] focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062] transition-colors"
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      searchInputRef.current?.focus();
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden sm:inline-block absolute right-3.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] font-mono-ref text-[#6E655D] dark:text-[#A8A095] border border-stone-200 dark:border-stone-700 rounded"
+                  >
+                    /
+                  </kbd>
+                )}
+              </form>
 
               {/* Quiet Corpus Metadata Line */}
               {meta && (

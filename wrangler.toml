@@ -1,4 +1,4 @@
-name = "tsig-dzod"
+name = "tsig"
 main = "worker/index.ts"
 compatibility_date = "2026-12-24"
 

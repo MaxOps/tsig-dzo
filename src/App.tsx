@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ChevronDown, Search, X} from 'lucide-react';
+import {PanelLeft, Search, X} from 'lucide-react';
 import type {
   ActiveView,
   DictFilter,
@@ -68,7 +68,7 @@ export default function App() {
   const hadQueryRef = useRef(false);
   const [headerVisible, setHeaderVisible] = useState(true);
   const lastScrollYRef = useRef(0);
-  const [recentExpanded, setRecentExpanded] = useState(false);
+  const [resultsDrawerOpen, setResultsDrawerOpen] = useState(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -259,8 +259,24 @@ export default function App() {
 
   useEffect(() => {
     setHeaderVisible(true);
+    setResultsDrawerOpen(false);
     lastScrollYRef.current = Math.max(window.scrollY, 0);
   }, [activeView]);
+
+  // Close mobile results drawer on Escape and lock body scroll while open
+  useEffect(() => {
+    if (!resultsDrawerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setResultsDrawerOpen(false);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [resultsDrawerOpen]);
 
   // Keyboard shortcut: "/" focuses search input
   useEffect(() => {
@@ -541,10 +557,64 @@ export default function App() {
               )}
             </section>
 
+            {/* Mobile drawer trigger bar */}
+            {(showingSearchResults || recentTerms.length > 0) && (
+              <div className="lg:hidden flex items-center justify-between gap-3 py-2.5 border-b border-stone-200 dark:border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => setResultsDrawerOpen(true)}
+                  aria-expanded={resultsDrawerOpen}
+                  aria-controls="dictionary-aside-drawer"
+                  className="inline-flex items-center gap-2 text-xs font-medium text-[#44403C] dark:text-[#D6CFC5] hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
+                >
+                  <PanelLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {showingSearchResults
+                      ? searching
+                        ? 'Searching…'
+                        : searchData
+                        ? `Results (${searchData.total.toLocaleString()})`
+                        : 'Results'
+                      : `Recently viewed (${Math.min(recentTerms.length, 8)})`}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* Mobile drawer backdrop */}
+            {resultsDrawerOpen && (
+              <div
+                aria-hidden="true"
+                onClick={() => setResultsDrawerOpen(false)}
+                className="fixed inset-0 z-40 bg-black/35 dark:bg-black/55 lg:hidden"
+              />
+            )}
+
             {/* Two-Column Asymmetric Reading Workspace */}
             <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-230px)]">
-              {/* Left Rail: Results or Foundational Index */}
-              <aside className="lg:col-span-4 lg:border-r border-b lg:border-b-0 border-stone-200 dark:border-stone-800 py-5 lg:pr-5">
+              {/* Left Rail: inline on lg+, slide-in drawer from left on < lg */}
+              <aside
+                id="dictionary-aside-drawer"
+                aria-label={showingSearchResults ? 'Search results' : 'Recently viewed terms'}
+                className={`fixed inset-y-0 left-0 z-50 w-[min(86vw,340px)] bg-[#FBF9F5] dark:bg-[#141210] border-r border-stone-200 dark:border-stone-800 shadow-xl px-5 py-5 overflow-y-auto quiet-scroll transition-[transform,visibility] duration-200 ease-out lg:static lg:inset-auto lg:z-auto lg:w-auto lg:bg-transparent lg:dark:bg-transparent lg:shadow-none lg:px-0 lg:pr-5 lg:overflow-visible lg:col-span-4 lg:translate-x-0 lg:visible ${
+                  resultsDrawerOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'
+                }`}
+              >
+                {/* Drawer header (mobile only) */}
+                <div className="lg:hidden flex items-center justify-between gap-3 pb-3 mb-4 border-b border-stone-200 dark:border-stone-800">
+                  <span className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
+                    {showingSearchResults ? 'Search results' : 'Recently viewed'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setResultsDrawerOpen(false)}
+                    aria-label="Close drawer"
+                    className="p-1.5 -mr-1.5 rounded text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] hover:bg-stone-200/60 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
                 {showingSearchResults ? (
                   <div>
                     <div className="flex items-baseline justify-between gap-2 pb-3 mb-1 border-b border-stone-200/80 dark:border-stone-800/80 text-xs text-[#6E655D] dark:text-[#A8A095]">
@@ -577,7 +647,10 @@ export default function App() {
                           <li key={hit.wylie}>
                             <button
                               type="button"
-                              onClick={() => selectTerm(hit.wylie)}
+                              onClick={() => {
+                                selectTerm(hit.wylie);
+                                setResultsDrawerOpen(false);
+                              }}
                               className={`w-full text-left py-3 px-2.5 -mx-1 rounded transition-colors cursor-pointer ${
                                 active
                                   ? 'bg-[#8B261D]/7 dark:bg-[#D97062]/14'
@@ -632,35 +705,10 @@ export default function App() {
                   <div className="space-y-7">
                     {recentTerms.length > 0 ? (
                       <div>
-                        <button
-                          type="button"
-                          onClick={() => setRecentExpanded((prev) => !prev)}
-                          aria-expanded={recentExpanded}
-                          aria-controls="recent-terms-list"
-                          className="md:hidden w-full flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] cursor-pointer"
-                        >
-                          <span>
-                            Recently viewed
-                            <span className="ml-1.5 font-normal tabular-nums opacity-75">
-                              ({Math.min(recentTerms.length, 8)})
-                            </span>
-                          </span>
-                          <ChevronDown
-                            className={`w-3.5 h-3.5 transition-transform duration-150 ${
-                              recentExpanded ? 'rotate-180' : ''
-                            }`}
-                            aria-hidden="true"
-                          />
-                        </button>
-                        <h2 className="hidden md:block text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2 mb-2 border-b border-stone-200/80 dark:border-stone-800/80">
+                        <h2 className="hidden lg:block text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2 mb-2 border-b border-stone-200/80 dark:border-stone-800/80">
                           Recently viewed
                         </h2>
-                        <div
-                          id="recent-terms-list"
-                          className={`${
-                            recentExpanded ? 'flex mt-3' : 'hidden'
-                          } md:flex md:mt-0 flex-wrap gap-x-4 gap-y-2 text-xs`}
-                        >
+                        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
                           {recentTerms.slice(0, 8).map((term) => (
                             <button
                               key={term}
@@ -668,6 +716,7 @@ export default function App() {
                               onClick={() => {
                                 setQuery(term);
                                 selectTerm(term);
+                                setResultsDrawerOpen(false);
                               }}
                               className="text-[#44403C] dark:text-[#C8C0B4] hover:text-[#8B261D] dark:hover:text-[#E28376] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 transition-colors cursor-pointer"
                             >

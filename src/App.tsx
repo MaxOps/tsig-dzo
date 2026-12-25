@@ -350,11 +350,10 @@ export default function App() {
   };
 
   const navItems: Array<{id: ActiveView; label: string}> = [
-    {id: 'dictionary', label: 'Dictionary'},
-    {id: 'reader', label: 'Phrase Reader'},
+    {id: 'dictionary', label: 'Words'},
+    {id: 'reader', label: 'Phrases'},
     {id: 'browse', label: 'Browse'},
     {id: 'saved', label: 'Saved'},
-    {id: 'sources', label: 'Sources'},
   ];
 
   const showingSearchResults = Boolean(query.trim());

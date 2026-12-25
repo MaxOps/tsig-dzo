@@ -1,4 +1,4 @@
-export type DictFilter = 'all' | 'ry' | 'iw' | 'shared';
+export type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'shared';
 export type SearchMode = 'auto' | 'wylie' | 'english';
 export type ActiveView = 'dictionary' | 'reader' | 'browse' | 'saved' | 'sources';
 export type ScriptDisplay = 'both' | 'tibetan' | 'wylie';
@@ -8,11 +8,13 @@ export interface SearchHit {
   tibetan: string;
   inRy: boolean;
   inIw: boolean;
-  inBoth: boolean;
+  in84000: boolean;
+  inAll: boolean;
   ryCount: number;
   iwCount: number;
+  e84Count: number;
   preview: string;
-  previewSource: 'ry' | 'iw';
+  previewSource: 'ry' | 'iw' | '84000';
   matchType: 'exact' | 'prefix' | 'substring' | 'definition';
 }
 
@@ -28,14 +30,28 @@ export interface CrossRefInfo {
   wylie: string;
   tibetan: string;
   exists: boolean;
-  inBoth: boolean;
+  inAll: boolean;
 }
 
 export interface ComponentTerm {
   wylie: string;
   tibetan: string;
-  inBoth: boolean;
+  inRy: boolean;
+  inIw: boolean;
+  in84000: boolean;
   preview: string;
+}
+
+export interface E84Entry {
+  category: string | null;
+  text: string;
+  sourceUrl: string | null;
+}
+
+export interface E84SynonymLink {
+  wylie: string;
+  tibetan: string;
+  exists: boolean;
 }
 
 export interface EntryDetail {
@@ -43,9 +59,13 @@ export interface EntryDetail {
   tibetan: string;
   inRy: boolean;
   inIw: boolean;
-  inBoth: boolean;
+  in84000: boolean;
+  inAll: boolean;
   ry: string[];
   iw: string[];
+  e84Entries: E84Entry[];
+  e84Sanskrit: string[];
+  e84Synonyms: E84SynonymLink[];
   syllableCount: number;
   crossRefs: Record<string, CrossRefInfo>;
   relatedCompounds: SearchHit[];
@@ -58,9 +78,12 @@ export interface LexiconMeta {
   ryHeadwords: number;
   iwEntries: number;
   iwHeadwords: number;
+  e84DictEntries: number;
+  e84DefEntries: number;
+  e84SktEntries: number;
+  e84SynEntries: number;
+  e84Headwords: number;
   sharedHeadwords: number;
-  ryOnlyHeadwords: number;
-  iwOnlyHeadwords: number;
   letterCounts: Record<string, number>;
   featured: SearchHit[];
 }
@@ -82,9 +105,11 @@ export interface AnalysisSegment {
   found: boolean;
   inRy: boolean;
   inIw: boolean;
-  inBoth: boolean;
+  in84000: boolean;
+  inAll: boolean;
   ryPreview: string;
   iwPreview: string;
+  e84Preview: string;
 }
 
 export interface AnalyzeResponse {
@@ -100,8 +125,10 @@ export interface SavedBookmark {
   tibetan: string;
   inRy: boolean;
   inIw: boolean;
+  in84000?: boolean;
   ryPreview: string;
   iwPreview: string;
+  e84Preview?: string;
   note: string;
   savedAt: string;
 }

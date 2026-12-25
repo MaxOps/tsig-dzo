@@ -5,9 +5,8 @@ export interface DefinitionToken {
 }
 
 /**
- * Splits a Rangjung Yeshe / Ives Waldo definition into plain prose,
- * inline `{wylie}` cross-references, and `[editorial notes]` while
- * keeping everything safe for declarative React rendering.
+ * Splits a dictionary definition into plain prose, inline `{wylie}`
+ * cross-references, and `[editorial notes]` for safe React rendering.
  */
 export function tokenizeDefinition(text: string): DefinitionToken[] {
   const tokens: DefinitionToken[] = [];
@@ -66,20 +65,34 @@ export function tokenizeDefinition(text: string): DefinitionToken[] {
   return tokens;
 }
 
-export function formatSourceLabel(inRy: boolean, inIw: boolean): string {
-  if (inRy && inIw) return 'Rangjung Yeshe · Ives Waldo';
-  if (inRy) return 'Rangjung Yeshe';
-  if (inIw) return 'Ives Waldo';
-  return 'Unindexed';
+export function formatSourceLabel(
+  inRy: boolean,
+  inIw: boolean,
+  in84000 = false
+): string {
+  const parts: string[] = [];
+  if (inRy) parts.push('Rangjung Yeshe');
+  if (inIw) parts.push('Ives Waldo');
+  if (in84000) parts.push('84000');
+  return parts.length > 0 ? parts.join(' · ') : 'Unindexed';
 }
 
-export function formatCompactSource(inRy: boolean, inIw: boolean): string {
-  if (inRy && inIw) return 'RY · IW';
-  if (inRy) return 'RY';
-  if (inIw) return 'IW';
-  return '—';
+export function formatCompactSource(
+  inRy: boolean,
+  inIw: boolean,
+  in84000 = false
+): string {
+  const parts: string[] = [];
+  if (inRy) parts.push('RY');
+  if (inIw) parts.push('IW');
+  if (in84000) parts.push('84000');
+  return parts.length > 0 ? parts.join(' · ') : '—';
 }
 
 export function stripMarkupForExport(text: string): string {
-  return text.replace(/\{([^}]+)\}/g, '$1').replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/^<(person|place|term|text)>\s*/i, '')
+    .replace(/\{([^}]+)\}/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 }

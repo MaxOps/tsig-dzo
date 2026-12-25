@@ -10,14 +10,23 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, 'data');
 const RY_FILE = path.join(DATA_DIR, '02-RangjungYeshe');
 const IW_FILE = path.join(DATA_DIR, '08-IvesWaldo');
+const E84_DICT_FILE = path.join(DATA_DIR, '43-84000Dict');
+const E84_DEFS_FILE = path.join(DATA_DIR, '44-84000Definitions');
+const E84_SYN_FILE = path.join(DATA_DIR, '45-84000Synonyms');
+const E84_SKT_FILE = path.join(DATA_DIR, '46-84000Skt');
 
-const RY_SOURCE_URL =
-  'https://raw.githubusercontent.com/christiansteinert/tibetan-dictionary/master/_input/dictionaries/public/02-RangjungYeshe';
-const IW_SOURCE_URL =
-  'https://raw.githubusercontent.com/christiansteinert/tibetan-dictionary/master/_input/dictionaries/public/08-IvesWaldo';
+const GITHUB_RAW_BASE =
+  'https://raw.githubusercontent.com/christiansteinert/tibetan-dictionary/master/_input/dictionaries/public';
 
-type DictKey = 'ry' | 'iw';
-type DictFilter = 'all' | 'ry' | 'iw' | 'shared';
+const RY_SOURCE_URL = `${GITHUB_RAW_BASE}/02-RangjungYeshe`;
+const IW_SOURCE_URL = `${GITHUB_RAW_BASE}/08-IvesWaldo`;
+const E84_DICT_SOURCE_URL = `${GITHUB_RAW_BASE}/43-84000Dict`;
+const E84_DEFS_SOURCE_URL = `${GITHUB_RAW_BASE}/44-84000Definitions`;
+const E84_SYN_SOURCE_URL = `${GITHUB_RAW_BASE}/45-84000Synonyms`;
+const E84_SKT_SOURCE_URL = `${GITHUB_RAW_BASE}/46-84000Skt`;
+
+type DictKey = 'ry' | 'iw' | 'e84Dict' | 'e84Defs' | 'e84Syn' | 'e84Skt';
+type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'shared';
 type SearchMode = 'auto' | 'wylie' | 'english';
 
 interface LexiconRecord {
@@ -25,11 +34,17 @@ interface LexiconRecord {
   wylieLower: string;
   ry: string[];
   iw: string[];
+  e84Dict: string[];
+  e84Defs: string[];
+  e84Syn: string[];
+  e84Skt: string[];
   ryLower: string;
   iwLower: string;
+  e84Lower: string;
   inRy: boolean;
   inIw: boolean;
-  inBoth: boolean;
+  in84000: boolean;
+  inAll: boolean;
   syllableCount: number;
 }
 
@@ -38,11 +53,13 @@ interface SearchHit {
   tibetan: string;
   inRy: boolean;
   inIw: boolean;
-  inBoth: boolean;
+  in84000: boolean;
+  inAll: boolean;
   ryCount: number;
   iwCount: number;
+  e84Count: number;
   preview: string;
-  previewSource: 'ry' | 'iw';
+  previewSource: 'ry' | 'iw' | '84000';
   matchType: 'exact' | 'prefix' | 'substring' | 'definition';
 }
 
@@ -54,9 +71,11 @@ interface AnalysisSegment {
   found: boolean;
   inRy: boolean;
   inIw: boolean;
-  inBoth: boolean;
+  in84000: boolean;
+  inAll: boolean;
   ryPreview: string;
   iwPreview: string;
+  e84Preview: string;
 }
 
 const ewts = new EwtsConverter();
@@ -75,7 +94,7 @@ const FEATURED_WYLIE_TERMS = [
   "'od gsal",
   'sku gsum',
   'bden pa gnyis',
-  'rten cing \'brel bar \'byung ba',
+  "rten cing 'brel bar 'byung ba",
   'tshad med bzhi',
   'chos dbyings',
 ];
@@ -108,7 +127,7 @@ function toTibetan(wylie: string): string {
   } catch {
     result = '';
   }
-  if (unicodeCache.size < 60000) {
+  if (unicodeCache.size < 80000) {
     unicodeCache.set(key, result);
   }
   return result;
@@ -136,8 +155,15 @@ function cleanDefinition(raw: string): string {
     .trim();
 }
 
+function strip84000CategoryTag(raw: string): string {
+  return raw
+    .replace(/^<(person|place|term|text)>\s*/i, '')
+    .replace(/\s*\(Original glossary entry:\s*https?:\/\/[^)]+\)\s*/gi, ' ')
+    .trim();
+}
+
 function truncatePreview(text: string, maxLen = 135): string {
-  const flat = text
+  const flat = strip84000CategoryTag(text)
     .replace(/\{([^}]+)\}/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
@@ -150,7 +176,8 @@ function truncatePreview(text: string, maxLen = 135): string {
 function matchesDictFilter(rec: LexiconRecord, dict: DictFilter): boolean {
   if (dict === 'ry') return rec.inRy;
   if (dict === 'iw') return rec.inIw;
-  if (dict === 'shared') return rec.inBoth;
+  if (dict === '84000') return rec.in84000;
+  if (dict === 'shared') return rec.inAll;
   return true;
 }
 
@@ -177,8 +204,36 @@ function getLetterBucket(wylieLower: string): string {
   return 'other';
 }
 
+function sourcePresenceCount(rec: LexiconRecord): number {
+  return Number(rec.inRy) + Number(rec.inIw) + Number(rec.in84000);
+}
+
+function get84000PrimaryEntries(rec: LexiconRecord): string[] {
+  return rec.e84Defs.length > 0 ? rec.e84Defs : rec.e84Dict;
+}
+
+function getAnyPreview(rec: LexiconRecord, preferred: 'ry' | 'iw' | '84000' | 'all' = 'all'): {
+  text: string;
+  source: 'ry' | 'iw' | '84000';
+} {
+  if (preferred === 'ry' && rec.inRy) {
+    return {text: rec.ry[0] ?? '', source: 'ry'};
+  }
+  if (preferred === 'iw' && rec.inIw) {
+    return {text: rec.iw[0] ?? '', source: 'iw'};
+  }
+  if (preferred === '84000' && rec.in84000) {
+    const src = rec.e84Dict[0] ?? rec.e84Defs[0] ?? rec.e84Skt[0] ?? rec.e84Syn[0] ?? '';
+    return {text: src, source: '84000'};
+  }
+  if (rec.inRy) return {text: rec.ry[0] ?? '', source: 'ry'};
+  if (rec.inIw) return {text: rec.iw[0] ?? '', source: 'iw'};
+  const src = rec.e84Dict[0] ?? rec.e84Defs[0] ?? rec.e84Skt[0] ?? rec.e84Syn[0] ?? '';
+  return {text: src, source: '84000'};
+}
+
 async function ensureDictionaryFile(filePath: string, url: string, label: string): Promise<void> {
-  if (fs.existsSync(filePath) && fs.statSync(filePath).size > 100000) {
+  if (fs.existsSync(filePath) && fs.statSync(filePath).size > 50000) {
     return;
   }
   fs.mkdirSync(path.dirname(filePath), {recursive: true});
@@ -195,8 +250,13 @@ interface LexiconStore {
   ready: boolean;
   ryRawCount: number;
   iwRawCount: number;
+  e84DictRawCount: number;
+  e84DefsRawCount: number;
+  e84SynRawCount: number;
+  e84SktRawCount: number;
   ryHeadwordCount: number;
   iwHeadwordCount: number;
+  e84HeadwordCount: number;
   sharedHeadwordCount: number;
   totalHeadwords: number;
   byKey: Map<string, LexiconRecord>;
@@ -213,8 +273,13 @@ const store: LexiconStore = {
   ready: false,
   ryRawCount: 0,
   iwRawCount: 0,
+  e84DictRawCount: 0,
+  e84DefsRawCount: 0,
+  e84SynRawCount: 0,
+  e84SktRawCount: 0,
   ryHeadwordCount: 0,
   iwHeadwordCount: 0,
+  e84HeadwordCount: 0,
   sharedHeadwordCount: 0,
   totalHeadwords: 0,
   byKey: new Map(),
@@ -251,11 +316,17 @@ function ingestFile(filePath: string, dict: DictKey): number {
         wylieLower,
         ry: [],
         iw: [],
+        e84Dict: [],
+        e84Defs: [],
+        e84Syn: [],
+        e84Skt: [],
         ryLower: '',
         iwLower: '',
+        e84Lower: '',
         inRy: false,
         inIw: false,
-        inBoth: false,
+        in84000: false,
+        inAll: false,
         syllableCount: wylie.split(' ').length,
       };
       store.byKey.set(wylie, rec);
@@ -267,15 +338,13 @@ function ingestFile(filePath: string, dict: DictKey): number {
       lowerList.push(wylie);
     }
 
-    const bucket = dict === 'ry' ? rec.ry : rec.iw;
+    const bucket = rec[dict];
     if (!bucket.includes(def)) {
       bucket.push(def);
     }
-    if (dict === 'ry') {
-      rec.inRy = true;
-    } else {
-      rec.inIw = true;
-    }
+    if (dict === 'ry') rec.inRy = true;
+    else if (dict === 'iw') rec.inIw = true;
+    else rec.in84000 = true;
   }
 
   return rawCount;
@@ -283,19 +352,30 @@ function ingestFile(filePath: string, dict: DictKey): number {
 
 async function loadLexicon(): Promise<void> {
   const t0 = Date.now();
-  await ensureDictionaryFile(RY_FILE, RY_SOURCE_URL, 'Rangjung Yeshe');
-  await ensureDictionaryFile(IW_FILE, IW_SOURCE_URL, 'Ives Waldo');
+  await Promise.all([
+    ensureDictionaryFile(RY_FILE, RY_SOURCE_URL, 'Rangjung Yeshe'),
+    ensureDictionaryFile(IW_FILE, IW_SOURCE_URL, 'Ives Waldo'),
+    ensureDictionaryFile(E84_DICT_FILE, E84_DICT_SOURCE_URL, '84000 Glossary'),
+    ensureDictionaryFile(E84_DEFS_FILE, E84_DEFS_SOURCE_URL, '84000 Definitions'),
+    ensureDictionaryFile(E84_SYN_FILE, E84_SYN_SOURCE_URL, '84000 Synonyms'),
+    ensureDictionaryFile(E84_SKT_FILE, E84_SKT_SOURCE_URL, '84000 Sanskrit'),
+  ]);
 
   store.ryRawCount = ingestFile(RY_FILE, 'ry');
   store.iwRawCount = ingestFile(IW_FILE, 'iw');
+  store.e84DictRawCount = ingestFile(E84_DICT_FILE, 'e84Dict');
+  store.e84DefsRawCount = ingestFile(E84_DEFS_FILE, 'e84Defs');
+  store.e84SynRawCount = ingestFile(E84_SYN_FILE, 'e84Syn');
+  store.e84SktRawCount = ingestFile(E84_SKT_FILE, 'e84Skt');
 
   const records = Array.from(store.byKey.values());
   let ryHeadwords = 0;
   let iwHeadwords = 0;
+  let e84Headwords = 0;
   let sharedHeadwords = 0;
 
   for (const rec of records) {
-    rec.inBoth = rec.inRy && rec.inIw;
+    rec.inAll = rec.inRy && rec.inIw && rec.in84000;
     if (rec.inRy) {
       ryHeadwords++;
       rec.ryLower = rec.ry.join('\n').toLowerCase();
@@ -304,7 +384,11 @@ async function loadLexicon(): Promise<void> {
       iwHeadwords++;
       rec.iwLower = rec.iw.join('\n').toLowerCase();
     }
-    if (rec.inBoth) {
+    if (rec.in84000) {
+      e84Headwords++;
+      rec.e84Lower = [...rec.e84Dict, ...rec.e84Defs, ...rec.e84Skt].join('\n').toLowerCase();
+    }
+    if (rec.inAll) {
       sharedHeadwords++;
       store.sharedKeys.push(rec.wylie);
     }
@@ -318,7 +402,6 @@ async function loadLexicon(): Promise<void> {
     bucket.push(rec);
   }
 
-  // Sort records alphabetically by lowercased Wylie for binary-search prefix queries
   records.sort((a, b) => {
     if (a.wylieLower < b.wylieLower) return -1;
     if (a.wylieLower > b.wylieLower) return 1;
@@ -330,6 +413,7 @@ async function loadLexicon(): Promise<void> {
   store.sortedKeyToRecord = records;
   store.ryHeadwordCount = ryHeadwords;
   store.iwHeadwordCount = iwHeadwords;
+  store.e84HeadwordCount = e84Headwords;
   store.sharedHeadwordCount = sharedHeadwords;
   store.totalHeadwords = records.length;
 
@@ -340,7 +424,7 @@ async function loadLexicon(): Promise<void> {
 
   store.ready = true;
   console.log(
-    `Lexicon ready in ${Date.now() - t0}ms — ${store.totalHeadwords.toLocaleString()} unique headwords (${store.ryRawCount.toLocaleString()} RY + ${store.iwRawCount.toLocaleString()} IW entries, ${store.sharedHeadwordCount.toLocaleString()} shared).`
+    `Lexicon ready in ${Date.now() - t0}ms — ${store.totalHeadwords.toLocaleString()} unique headwords (RY ${store.ryRawCount.toLocaleString()}, IW ${store.iwRawCount.toLocaleString()}, 84000 ${store.e84HeadwordCount.toLocaleString()} headwords; ${store.sharedHeadwordCount.toLocaleString()} shared in all 3).`
   );
 }
 
@@ -352,11 +436,10 @@ function findRecordByWylie(rawWylie: string): LexiconRecord | null {
 
   const lowerMatches = store.byLower.get(cleaned.toLowerCase());
   if (lowerMatches && lowerMatches.length > 0) {
-    // Prefer entry present in both dictionaries if multiple case variants exist
     const sorted = lowerMatches
       .map((k) => store.byKey.get(k)!)
       .filter(Boolean)
-      .sort((a, b) => Number(b.inBoth) - Number(a.inBoth));
+      .sort((a, b) => sourcePresenceCount(b) - sourcePresenceCount(a));
     return sorted[0] ?? null;
   }
 
@@ -383,19 +466,20 @@ function toSearchHit(
   dict: DictFilter,
   matchType: SearchHit['matchType']
 ): SearchHit {
-  const preferRy = dict === 'ry' || (dict !== 'iw' && rec.inRy);
-  const previewSource: 'ry' | 'iw' = preferRy ? 'ry' : 'iw';
-  const rawPreview = previewSource === 'ry' ? rec.ry[0] ?? '' : rec.iw[0] ?? '';
+  const pref = dict === 'ry' || dict === 'iw' || dict === '84000' ? dict : 'all';
+  const {text, source} = getAnyPreview(rec, pref);
   return {
     wylie: rec.wylie,
     tibetan: toTibetan(rec.wylie),
     inRy: rec.inRy,
     inIw: rec.inIw,
-    inBoth: rec.inBoth,
+    in84000: rec.in84000,
+    inAll: rec.inAll,
     ryCount: rec.ry.length,
     iwCount: rec.iw.length,
-    preview: truncatePreview(rawPreview),
-    previewSource,
+    e84Count: get84000PrimaryEntries(rec).length,
+    preview: truncatePreview(text),
+    previewSource: source,
     matchType,
   };
 }
@@ -414,7 +498,6 @@ function searchWylie(
   const prefixHits: LexiconRecord[] = [];
   const seen = new Set<string>();
 
-  // 1. Exact (case-insensitive)
   const exactKeys = store.byLower.get(queryLower);
   if (exactKeys) {
     for (const k of exactKeys) {
@@ -426,10 +509,13 @@ function searchWylie(
     }
   }
 
-  // 2. Prefix via binary search
   const startIdx = lowerBound(store.sortedLowerKeys, queryLower);
   const MAX_PREFIX_COLLECT = 600;
-  for (let i = startIdx; i < store.sortedLowerKeys.length && prefixHits.length < MAX_PREFIX_COLLECT; i++) {
+  for (
+    let i = startIdx;
+    i < store.sortedLowerKeys.length && prefixHits.length < MAX_PREFIX_COLLECT;
+    i++
+  ) {
     const keyLower = store.sortedLowerKeys[i];
     if (!keyLower.startsWith(queryLower)) break;
     const rec = store.sortedKeyToRecord[i];
@@ -440,11 +526,11 @@ function searchWylie(
 
   prefixHits.sort((a, b) => {
     if (a.syllableCount !== b.syllableCount) return a.syllableCount - b.syllableCount;
-    if (a.inBoth !== b.inBoth) return Number(b.inBoth) - Number(a.inBoth);
+    const diff = sourcePresenceCount(b) - sourcePresenceCount(a);
+    if (diff !== 0) return diff;
     return a.wylieLower.length - b.wylieLower.length;
   });
 
-  // 3. Substring if very few results
   const subHits: LexiconRecord[] = [];
   if (exactHits.length + prefixHits.length < 30 && queryLower.length >= 2) {
     const MAX_SUB = 150;
@@ -457,7 +543,8 @@ function searchWylie(
       }
     }
     subHits.sort((a, b) => {
-      if (a.inBoth !== b.inBoth) return Number(b.inBoth) - Number(a.inBoth);
+      const diff = sourcePresenceCount(b) - sourcePresenceCount(a);
+      if (diff !== 0) return diff;
       if (a.syllableCount !== b.syllableCount) return a.syllableCount - b.syllableCount;
       return a.wylieLower.length - b.wylieLower.length;
     });
@@ -482,26 +569,33 @@ function searchEnglish(
 ): {results: SearchHit[]; total: number} {
   const scored: Array<{rec: LexiconRecord; score: number}> = [];
   const wordRegex = new RegExp(`\\b${escapeRegExp(queryLower)}\\b`, 'i');
-  const MAX_SCAN_MATCHES = 800;
 
   for (let i = 0; i < store.allRecords.length; i++) {
     const rec = store.allRecords[i];
     if (!matchesDictFilter(rec, dict)) continue;
 
-    const ryText = dict === 'iw' ? '' : rec.ryLower;
-    const iwText = dict === 'ry' ? '' : rec.iwLower;
+    const ryText = dict === 'iw' || dict === '84000' ? '' : rec.ryLower;
+    const iwText = dict === 'ry' || dict === '84000' ? '' : rec.iwLower;
+    const e84Text = dict === 'ry' || dict === 'iw' ? '' : rec.e84Lower;
 
     const inRy = ryText.includes(queryLower);
     const inIw = iwText.includes(queryLower);
-    if (!inRy && !inIw) continue;
+    const inE84 = e84Text.includes(queryLower);
+    if (!inRy && !inIw && !inE84) continue;
 
     let score = 0;
-    if (inRy && inIw) score += 40;
-    if (rec.inBoth) score += 15;
+    const matchedSources = Number(inRy) + Number(inIw) + Number(inE84);
+    score += matchedSources * 22;
+    score += sourcePresenceCount(rec) * 8;
 
-    const target = inRy ? ryText : iwText;
+    const target = inRy
+      ? ryText
+      : inIw
+      ? iwText
+      : e84Text.replace(/^<(person|place|term|text)>\s*/i, '');
     const firstSense = target.split(/[;\n,()]/)[0]?.trim() ?? '';
     const firstToken = firstSense.split(/[\s/]+/)[0]?.trim() ?? '';
+
     if (target === queryLower || firstSense === queryLower) {
       score += 120;
     } else if (
@@ -516,19 +610,16 @@ function searchEnglish(
       score += 35;
     }
 
-    // Prefer concise, crisp core equivalents
     const shortestDef = Math.min(
       inRy ? rec.ry[0]?.length ?? 999 : 999,
-      inIw ? rec.iw[0]?.length ?? 999 : 999
+      inIw ? rec.iw[0]?.length ?? 999 : 999,
+      inE84 ? rec.e84Dict[0]?.length ?? rec.e84Defs[0]?.length ?? 999 : 999
     );
     score += Math.max(0, 30 - Math.floor(shortestDef / 15));
     score -= Math.min(20, rec.syllableCount * 2);
 
     scored.push({rec, score});
-    if (scored.length >= MAX_SCAN_MATCHES && score > 70) {
-      // Keep scanning but avoid runaway arrays on ultra-common words
-    }
-    if (scored.length >= 2500) break;
+    if (scored.length >= 3000) break;
   }
 
   scored.sort((a, b) => {
@@ -536,7 +627,9 @@ function searchEnglish(
     return a.rec.wylieLower.length - b.rec.wylieLower.length;
   });
 
-  const sliced = scored.slice(offset, offset + limit).map(({rec}) => toSearchHit(rec, dict, 'definition'));
+  const sliced = scored
+    .slice(offset, offset + limit)
+    .map(({rec}) => toSearchHit(rec, dict, 'definition'));
   return {
     total: scored.length,
     results: sliced,
@@ -547,24 +640,39 @@ function getRelatedCompounds(wylie: string, limit = 18): SearchHit[] {
   const prefix = wylie.toLowerCase() + ' ';
   const startIdx = lowerBound(store.sortedLowerKeys, prefix);
   const candidates: LexiconRecord[] = [];
-  for (let i = startIdx; i < store.sortedLowerKeys.length && candidates.length < 180; i++) {
+  for (let i = startIdx; i < store.sortedLowerKeys.length && candidates.length < 200; i++) {
     const keyLower = store.sortedLowerKeys[i];
     if (!keyLower.startsWith(prefix)) break;
     candidates.push(store.sortedKeyToRecord[i]);
   }
   candidates.sort((a, b) => {
     if (a.syllableCount !== b.syllableCount) return a.syllableCount - b.syllableCount;
-    if (a.inBoth !== b.inBoth) return Number(b.inBoth) - Number(a.inBoth);
+    const diff = sourcePresenceCount(b) - sourcePresenceCount(a);
+    if (diff !== 0) return diff;
     return a.wylieLower.length - b.wylieLower.length;
   });
   return candidates.slice(0, limit).map((r) => toSearchHit(r, 'all', 'prefix'));
 }
 
-function getComponentTerms(wylie: string): Array<{wylie: string; tibetan: string; inBoth: boolean; preview: string}> {
+function getComponentTerms(wylie: string): Array<{
+  wylie: string;
+  tibetan: string;
+  inRy: boolean;
+  inIw: boolean;
+  in84000: boolean;
+  preview: string;
+}> {
   const syllables = wylie.split(' ').filter(Boolean);
   if (syllables.length <= 1) return [];
   const seen = new Set<string>([wylie.toLowerCase()]);
-  const components: Array<{wylie: string; tibetan: string; inBoth: boolean; preview: string}> = [];
+  const components: Array<{
+    wylie: string;
+    tibetan: string;
+    inRy: boolean;
+    inIw: boolean;
+    in84000: boolean;
+    preview: string;
+  }> = [];
 
   for (let len = Math.min(syllables.length - 1, 3); len >= 1; len--) {
     for (let start = 0; start + len <= syllables.length; start++) {
@@ -573,12 +681,14 @@ function getComponentTerms(wylie: string): Array<{wylie: string; tibetan: string
       const rec = findRecordByWylie(phrase);
       if (rec) {
         seen.add(phrase.toLowerCase());
-        const raw = rec.ry[0] ?? rec.iw[0] ?? '';
+        const {text} = getAnyPreview(rec, 'all');
         components.push({
           wylie: rec.wylie,
           tibetan: toTibetan(rec.wylie),
-          inBoth: rec.inBoth,
-          preview: truncatePreview(raw, 85),
+          inRy: rec.inRy,
+          inIw: rec.inIw,
+          in84000: rec.in84000,
+          preview: truncatePreview(text, 85),
         });
       }
       if (components.length >= 12) return components;
@@ -587,7 +697,36 @@ function getComponentTerms(wylie: string): Array<{wylie: string; tibetan: string
   return components;
 }
 
-function analyzePhrase(inputText: string): {
+type LexiconSource = 'ry' | 'iw' | '84000';
+
+function parseActiveDicts(raw: string): Set<LexiconSource> {
+  const result = new Set<LexiconSource>();
+  for (const part of raw.toLowerCase().split(',')) {
+    const trimmed = part.trim();
+    if (trimmed === 'ry' || trimmed === 'iw' || trimmed === '84000') {
+      result.add(trimmed);
+    }
+  }
+  if (result.size === 0) {
+    result.add('ry');
+    result.add('iw');
+    result.add('84000');
+  }
+  return result;
+}
+
+function recordInSources(rec: LexiconRecord, sources: Set<LexiconSource>): boolean {
+  return (
+    (sources.has('ry') && rec.inRy) ||
+    (sources.has('iw') && rec.inIw) ||
+    (sources.has('84000') && rec.in84000)
+  );
+}
+
+function analyzePhrase(
+  inputText: string,
+  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000'])
+): {
   original: string;
   normalizedWylie: string;
   fullTibetan: string;
@@ -599,7 +738,6 @@ function analyzePhrase(inputText: string): {
     ? ewts.to_ewts(inputText).replace(/\u0F0B/g, ' ').replace(/\s+/g, ' ').trim()
     : inputText.trim().replace(/\s+/g, ' ');
 
-  // Split into clauses by shad / punctuation so compounds never cross clause boundaries
   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
   const segments: AnalysisSegment[] = [];
 
@@ -616,9 +754,11 @@ function analyzePhrase(inputText: string): {
         found: false,
         inRy: false,
         inIw: false,
-        inBoth: false,
+        in84000: false,
+        inAll: false,
         ryPreview: '',
         iwPreview: '',
+        e84Preview: '',
       });
       continue;
     }
@@ -633,7 +773,7 @@ function analyzePhrase(inputText: string): {
       for (let len = maxLookahead; len >= 1; len--) {
         const candidate = syllables.slice(idx, idx + len).join(' ');
         const rec = findRecordByWylie(candidate);
-        if (rec) {
+        if (rec && recordInSources(rec, sources)) {
           matchedRec = rec;
           matchedLen = len;
           break;
@@ -642,17 +782,23 @@ function analyzePhrase(inputText: string): {
 
       if (matchedRec) {
         const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
+        const showRy = sources.has('ry') && matchedRec.inRy;
+        const showIw = sources.has('iw') && matchedRec.inIw;
+        const show84 = sources.has('84000') && matchedRec.in84000;
+        const e84Primary = matchedRec.e84Dict[0] ?? matchedRec.e84Defs[0] ?? matchedRec.e84Skt[0] ?? '';
         segments.push({
           text: wylieText,
           wylie: matchedRec.wylie,
           tibetan: toTibetan(matchedRec.wylie),
           isPunctuation: false,
           found: true,
-          inRy: matchedRec.inRy,
-          inIw: matchedRec.inIw,
-          inBoth: matchedRec.inBoth,
-          ryPreview: matchedRec.ry[0] ? truncatePreview(matchedRec.ry[0], 95) : '',
-          iwPreview: matchedRec.iw[0] ? truncatePreview(matchedRec.iw[0], 95) : '',
+          inRy: showRy,
+          inIw: showIw,
+          in84000: show84,
+          inAll: matchedRec.inAll,
+          ryPreview: showRy && matchedRec.ry[0] ? truncatePreview(matchedRec.ry[0], 95) : '',
+          iwPreview: showIw && matchedRec.iw[0] ? truncatePreview(matchedRec.iw[0], 95) : '',
+          e84Preview: show84 && e84Primary ? truncatePreview(e84Primary, 95) : '',
         });
         idx += matchedLen;
       } else {
@@ -665,9 +811,11 @@ function analyzePhrase(inputText: string): {
           found: false,
           inRy: false,
           inIw: false,
-          inBoth: false,
+          in84000: false,
+          inAll: false,
           ryPreview: '',
           iwPreview: '',
+          e84Preview: '',
         });
         idx += 1;
       }
@@ -681,6 +829,29 @@ function analyzePhrase(inputText: string): {
     isTibetanInput,
     segments,
   };
+}
+
+function parse84000Entry(raw: string): {
+  category: string | null;
+  text: string;
+  sourceUrl: string | null;
+} {
+  let text = raw.trim();
+  let category: string | null = null;
+  const catMatch = text.match(/^<(person|place|term|text)>\s*/i);
+  if (catMatch) {
+    category = catMatch[1].toLowerCase();
+    text = text.slice(catMatch[0].length);
+  }
+
+  let sourceUrl: string | null = null;
+  const urlMatch = text.match(/\(Original glossary entry:\s*(https?:\/\/[^)\s]+)\)/i);
+  if (urlMatch) {
+    sourceUrl = urlMatch[1];
+    text = text.replace(urlMatch[0], '').replace(/\s+\n/g, '\n').trim();
+  }
+
+  return {category, text, sourceUrl};
 }
 
 async function startServer() {
@@ -702,9 +873,12 @@ async function startServer() {
       ryHeadwords: store.ryHeadwordCount,
       iwEntries: store.iwRawCount,
       iwHeadwords: store.iwHeadwordCount,
+      e84DictEntries: store.e84DictRawCount,
+      e84DefEntries: store.e84DefsRawCount,
+      e84SktEntries: store.e84SktRawCount,
+      e84SynEntries: store.e84SynRawCount,
+      e84Headwords: store.e84HeadwordCount,
       sharedHeadwords: store.sharedHeadwordCount,
-      ryOnlyHeadwords: store.ryHeadwordCount - store.sharedHeadwordCount,
-      iwOnlyHeadwords: store.iwHeadwordCount - store.sharedHeadwordCount,
       letterCounts: store.letterCounts,
       featured,
     });
@@ -754,15 +928,12 @@ async function startServer() {
       return;
     }
 
-    // Auto mode: prioritize Wylie matches when query looks Tibetan/Wylie,
-    // fall back to or combine with English definition matches if Wylie yields few hits.
     const wylieData = searchWylie(queryLower, dict, limit, offset);
     if (wylieData.total > 0) {
       const hasExactOrPrefix = wylieData.results.some(
         (r) => r.matchType === 'exact' || r.matchType === 'prefix'
       );
       if (hasExactOrPrefix) {
-        // Also check whether English has strong matches so user knows they can toggle
         res.json({
           query: rawQ,
           normalizedQuery,
@@ -803,33 +974,58 @@ async function startServer() {
     const rec = findRecordByWylie(queryWylie);
     if (!rec) {
       res.status(404).json({
-        error: 'Term not found in Rangjung Yeshe or Ives Waldo.',
+        error: 'Term not found in Rangjung Yeshe, Ives Waldo, or 84000.',
         wylie: queryWylie,
         tibetan: toTibetan(queryWylie),
       });
       return;
     }
 
-    const crossRefTerms = extractCrossRefTerms([...rec.ry, ...rec.iw]);
-    const crossRefs: Record<string, {wylie: string; tibetan: string; exists: boolean; inBoth: boolean}> = {};
+    const e84Entries = get84000PrimaryEntries(rec).map(parse84000Entry);
+    const e84Sanskrit = rec.e84Skt.map((s) => strip84000CategoryTag(s)).filter(Boolean);
+    const e84SynonymsRaw = rec.e84Syn.join('\n');
+
+    const crossRefTerms = extractCrossRefTerms([
+      ...rec.ry,
+      ...rec.iw,
+      ...e84Entries.map((e) => e.text),
+      e84SynonymsRaw,
+    ]);
+    const crossRefs: Record<
+      string,
+      {wylie: string; tibetan: string; exists: boolean; inAll: boolean}
+    > = {};
     for (const term of crossRefTerms) {
       const target = findRecordByWylie(term);
       crossRefs[term] = {
         wylie: target ? target.wylie : term,
         tibetan: toTibetan(target ? target.wylie : term),
         exists: Boolean(target),
-        inBoth: Boolean(target?.inBoth),
+        inAll: Boolean(target?.inAll),
       };
     }
+
+    const e84SynonymKeys = extractCrossRefTerms(rec.e84Syn);
 
     res.json({
       wylie: rec.wylie,
       tibetan: toTibetan(rec.wylie),
       inRy: rec.inRy,
       inIw: rec.inIw,
-      inBoth: rec.inBoth,
+      in84000: rec.in84000,
+      inAll: rec.inAll,
       ry: rec.ry,
       iw: rec.iw,
+      e84Entries,
+      e84Sanskrit,
+      e84Synonyms: e84SynonymKeys.map((k) => {
+        const target = findRecordByWylie(k);
+        return {
+          wylie: target ? target.wylie : k,
+          tibetan: toTibetan(target ? target.wylie : k),
+          exists: Boolean(target),
+        };
+      }),
       syllableCount: rec.syllableCount,
       crossRefs,
       relatedCompounds: getRelatedCompounds(rec.wylie, 18),
@@ -851,7 +1047,9 @@ async function startServer() {
       return true;
     });
 
-    const page = filtered.slice(offset, offset + limit).map((rec) => toSearchHit(rec, dict, 'exact'));
+    const page = filtered
+      .slice(offset, offset + limit)
+      .map((rec) => toSearchHit(rec, dict, 'exact'));
     res.json({
       letter,
       dict,
@@ -860,41 +1058,6 @@ async function startServer() {
       limit,
       results: page,
     });
-  });
-
-  app.get('/api/random', (req, res) => {
-    const dict = (String(req.query.dict ?? 'shared') as DictFilter) || 'shared';
-    let pool: string[] = store.sharedKeys;
-    if (dict === 'all') {
-      const idx = Math.floor(Math.random() * store.allRecords.length);
-      const rec = store.allRecords[idx];
-      res.json({wylie: rec.wylie, tibetan: toTibetan(rec.wylie)});
-      return;
-    }
-    if (dict === 'ry') {
-      const ryRecords = store.allRecords.filter((r) => r.inRy);
-      const rec = ryRecords[Math.floor(Math.random() * ryRecords.length)];
-      res.json({wylie: rec.wylie, tibetan: toTibetan(rec.wylie)});
-      return;
-    }
-    if (dict === 'iw') {
-      const iwRecords = store.allRecords.filter((r) => r.inIw);
-      const rec = iwRecords[Math.floor(Math.random() * iwRecords.length)];
-      res.json({wylie: rec.wylie, tibetan: toTibetan(rec.wylie)});
-      return;
-    }
-
-    // Prefer rich shared entries with moderate length for discovery
-    for (let attempt = 0; attempt < 25; attempt++) {
-      const key = pool[Math.floor(Math.random() * pool.length)];
-      const rec = store.byKey.get(key);
-      if (rec && rec.syllableCount <= 4 && (rec.ry[0]?.length ?? 0) >= 20) {
-        res.json({wylie: rec.wylie, tibetan: toTibetan(rec.wylie)});
-        return;
-      }
-    }
-    const fallback = pool[Math.floor(Math.random() * pool.length)];
-    res.json({wylie: fallback, tibetan: toTibetan(fallback)});
   });
 
   app.get('/api/analyze', (req, res) => {
@@ -913,10 +1076,10 @@ async function startServer() {
       res.status(400).json({error: 'Input text exceeds 2,000 characters.'});
       return;
     }
-    res.json(analyzePhrase(text));
+    const sources = parseActiveDicts(String(req.query.dicts ?? ''));
+    res.json(analyzePhrase(text, sources));
   });
 
-  // Frontend serving
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
 

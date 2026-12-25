@@ -63,7 +63,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
             Alphabetical Wylie index
           </p>
           <h1 className="font-display text-[clamp(2rem,3.5vw,2.75rem)] leading-[1.15] text-[#1C1917] dark:text-[#F2EFE9]">
-            Browse both lexicons
+            Browse all three lexicons
           </h1>
         </div>
 
@@ -76,9 +76,10 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
           {(
             [
               {id: 'all', label: 'All Sources'},
-              {id: 'shared', label: 'Shared (RY + IW)'},
+              {id: 'shared', label: 'In All 3'},
               {id: 'ry', label: 'Rangjung Yeshe'},
               {id: 'iw', label: 'Ives Waldo'},
+              {id: '84000', label: '84000'},
             ] as const
           ).map((opt) => (
             <button
@@ -199,8 +200,8 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
                     {item.wylie}
                   </span>
                 )}
-                <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] shrink-0">
-                  {formatCompactSource(item.inRy, item.inIw)}
+                <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
+                  {formatCompactSource(item.inRy, item.inIw, item.in84000)}
                 </span>
               </div>
               {scriptDisplay === 'both' && (

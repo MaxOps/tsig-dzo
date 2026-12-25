@@ -14,12 +14,12 @@ export function SourcesView({meta}: SourcesViewProps) {
           Lexicon scope &amp; attribution
         </p>
         <h1 className="font-display text-[clamp(2rem,3.5vw,3rem)] leading-[1.12] text-[#1C1917] dark:text-[#F2EFE9] text-balance">
-          Focused on Rangjung Yeshe and Ives Waldo
+          Rangjung Yeshe, Ives Waldo, and 84000
         </h1>
         <p className="text-[15px] text-[#57534E] dark:text-[#A8A095] mt-3 leading-relaxed">
-          This workspace deliberately begins with two foundational Tibetan-English Dharma
-          lexicons, loaded directly from their complete pipe-delimited source editions so
-          searches and cross-references resolve immediately against every authentic entry.
+          This workspace unites three foundational Tibetan–English Buddhist lexicons—loaded
+          directly from their complete pipe-delimited source editions so searches, Sanskrit
+          equivalents, and cross-references resolve immediately against every authentic entry.
         </p>
       </div>
 
@@ -41,7 +41,7 @@ export function SourcesView({meta}: SourcesViewProps) {
 
       {/* Real Exact Corpus Figures */}
       {meta && (
-        <section className="grid grid-cols-2 md:grid-cols-4 gap-6 py-6 border-y border-stone-200 dark:border-stone-800 mb-10">
+        <section className="grid grid-cols-2 md:grid-cols-5 gap-6 py-6 border-y border-stone-200 dark:border-stone-800 mb-10">
           <div>
             <div className="font-display text-3xl font-medium text-[#1C1917] dark:text-[#F2EFE9] tabular-nums">
               {meta.totalHeadwords.toLocaleString()}
@@ -67,38 +67,44 @@ export function SourcesView({meta}: SourcesViewProps) {
             </div>
           </div>
           <div>
+            <div className="font-display text-3xl font-medium text-[#1E3A5F] dark:text-[#93B5E1] tabular-nums">
+              {meta.e84Headwords.toLocaleString()}
+            </div>
+            <div className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
+              84000 headwords
+            </div>
+          </div>
+          <div>
             <div className="font-display text-3xl font-medium text-[#1C1917] dark:text-[#F2EFE9] tabular-nums">
               {meta.sharedHeadwords.toLocaleString()}
             </div>
             <div className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
-              Shared in both lexicons
+              Shared in all 3
             </div>
           </div>
         </section>
       )}
 
       {/* Lexicon Descriptions */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 mb-12">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-9 mb-12">
         <section>
           <h2 className="font-display text-2xl font-semibold text-[#8B261D] dark:text-[#E28376] pb-2 border-b border-[#8B261D]/25 dark:border-[#D97062]/30 mb-4">
-            Rangjung Yeshe Dictionary
+            Rangjung Yeshe
           </h2>
           <p className="text-sm leading-relaxed text-[#292524] dark:text-[#E7E2D9] mb-3">
-            The <em>Rangjung Yeshe Tibetan-English Dharma Dictionary</em>, compiled and edited by
-            Erik Pema Kunsang and contributors at Rangjung Yeshe Publications and the Tsadra
-            Foundation, emphasizes clear translation equivalents used across Nyingma, Kagyu, and
-            classical Mahayana/Vajrayana literature.
+            Compiled and edited by Erik Pema Kunsang and contributors at Rangjung Yeshe
+            Publications and the Tsadra Foundation, emphasizing clear Dharma translation
+            equivalents across Nyingma, Kagyu, and classical literature.
           </p>
           <p className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
-            Source file: 02-RangjungYeshe ·{' '}
+            02-RangjungYeshe ·{' '}
             {meta ? `${meta.ryHeadwords.toLocaleString()} headwords` : ''}
-            {meta ? ` (${meta.ryOnlyHeadwords.toLocaleString()} exclusive to RY)` : ''}
           </p>
         </section>
 
         <section>
           <h2 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-[#F2EFE9] pb-2 border-b border-stone-300 dark:border-stone-700 mb-4">
-            Ives Waldo Dictionary
+            Ives Waldo
           </h2>
           <p className="text-sm leading-relaxed text-[#292524] dark:text-[#E7E2D9] mb-3">
             Ives Waldo&apos;s comprehensive glossary compilation draws widely on both classical
@@ -106,9 +112,24 @@ export function SourcesView({meta}: SourcesViewProps) {
             cross-references, and layered editorial notes.
           </p>
           <p className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
-            Source file: 08-IvesWaldo ·{' '}
+            08-IvesWaldo ·{' '}
             {meta ? `${meta.iwHeadwords.toLocaleString()} headwords` : ''}
-            {meta ? ` (${meta.iwOnlyHeadwords.toLocaleString()} exclusive to IW)` : ''}
+          </p>
+        </section>
+
+        <section>
+          <h2 className="font-display text-2xl font-semibold text-[#1E3A5F] dark:text-[#93B5E1] pb-2 border-b border-[#1E3A5F]/25 dark:border-[#93B5E1]/30 mb-4">
+            84000 Glossary
+          </h2>
+          <p className="text-sm leading-relaxed text-[#292524] dark:text-[#E7E2D9] mb-3">
+            From the 84000: Translating the Words of the Buddha project, combining standardized
+            glossary equivalents, scholarly definitions, Sanskrit reconstructions, synonym sets,
+            and direct links to 84000 authority entries.
+          </p>
+          <p className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums leading-relaxed">
+            {meta
+              ? `${meta.e84DefEntries.toLocaleString()} definitions · ${meta.e84SktEntries.toLocaleString()} Sanskrit · ${meta.e84SynEntries.toLocaleString()} synonym entries`
+              : '43-84000Dict · 44-84000Definitions · 45-84000Synonyms · 46-84000Skt'}
           </p>
         </section>
       </div>
@@ -139,12 +160,12 @@ export function SourcesView({meta}: SourcesViewProps) {
               </dd>
             </div>
             <div className="flex gap-4">
-              <dt className="font-mono-ref text-xs text-[#6E655D] dark:text-[#A8A095] w-24 shrink-0 pt-0.5">
-                EWTS
+              <dt className="font-mono-ref text-xs text-[#1E3A5F] dark:text-[#93B5E1] w-24 shrink-0 pt-0.5">
+                84000
               </dt>
               <dd className="text-[#44403C] dark:text-[#C8C0B4]">
-                Extended Wylie Transliteration Scheme used for bidirectional conversion between
-                Latin input and Unicode Tibetan script (Uchen).
+                Tagged by authority type (<em>term</em>, <em>person</em>, <em>place</em>,{' '}
+                <em>text</em>) with Sanskrit equivalents and direct authority links where provided.
               </dd>
             </div>
           </dl>
@@ -160,9 +181,9 @@ export function SourcesView({meta}: SourcesViewProps) {
             Copyright of each dictionary remains with its respective authors and editors.
           </p>
           <p className="text-sm text-[#44403C] dark:text-[#C8C0B4] leading-relaxed">
-            Additional lexicons—such as 84000, Hopkins, Jim Valby, Dan Martin, Mahāvyutpatti, or
-            <em> Bod rgya tshig mdzod chen mo</em>—can be layered into the same unified index
-            whenever you are ready to expand beyond these first two sources.
+            Additional lexicons—such as Hopkins, Jim Valby, Dan Martin, Mahāvyutpatti, or{' '}
+            <em>Bod rgya tshig mdzod chen mo</em>—can be layered into the same unified index
+            whenever you are ready to expand further.
           </p>
         </div>
       </section>

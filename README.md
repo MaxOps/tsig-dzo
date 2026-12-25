@@ -1,0 +1,140 @@
+# Tsig Dzöd
+
+A Tibetan–English dictionary workbench uniting the **Rangjung Yeshe**, **Ives Waldo**, and **84000** lexicons. It combines all three complete source dictionaries into a single fast, searchable interface with bidirectional EWTS Wylie ↔ Tibetan Unicode conversion, Sanskrit equivalents, inline cross-reference navigation, side-by-side comparison, and Tibetan phrase segmentation.
+
+## Corpus Scope
+
+- **Rangjung Yeshe Dictionary** (`data/02-RangjungYeshe`) — 73,729 entries
+- **Ives Waldo Dictionary** (`data/08-IvesWaldo`) — 120,919 entries
+- **84000 Glossary** — 33,512 headwords across four files:
+  - `data/43-84000Dict` — 35,323 glossary equivalent entries
+  - `data/44-84000Definitions` — 40,787 full glossary definitions with authority links
+  - `data/45-84000Synonyms` — 11,273 synonym entries
+  - `data/46-84000Skt` — 24,141 Sanskrit equivalent entries
+- **Combined index** — 172,979 unique headwords (4,306 shared across all three lexicons)
+
+Dictionary data files are loaded into memory by the Express server at startup. If either file is missing in `data/`, the server automatically downloads it from [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary) on boot.
+
+## Running Locally
+
+### Prerequisites
+
+- **Node.js** 22+ (required for `npm start` running `node server.ts` directly, or use `npm run dev` via `tsx`)
+- **npm**
+
+### Install & Start
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000` in your browser.
+
+### Available Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Starts the Express dictionary server with Vite middleware on port 3000 |
+| `npm run build` | Builds the production frontend bundle into `dist/` |
+| `npm start` | Runs `node server.ts` (set `NODE_ENV=production` to serve `dist/`) |
+| `npm run lint` | Runs TypeScript type checking (`tsc --noEmit`) |
+| `npm run clean` | Removes `dist` and `server.js` |
+
+### Environment Variables
+
+No API keys are required for dictionary lookup, search, or phrase segmentation. Optional variables:
+
+- `PORT` — server port (defaults to `3000`)
+- `NODE_ENV` — set to `production` to serve static files from `dist/` instead of Vite dev middleware
+
+## Using the Application
+
+### Dictionary Search
+
+- Press **`/`** anywhere outside an input field to jump to the search bar.
+- Enter **Wylie** (e.g., `rig pa`, `rdzogs pa chen po`), **Tibetan Unicode** (e.g., `སྟོང་པ་ཉིད`), or **English** (e.g., `emptiness`, `compassion`).
+- Use the **source filter** (`All Sources`, `In All 3`, `Rangjung Yeshe`, `Ives Waldo`, `84000`) and **search mode** (`Auto`, `Wylie`, `English`) tabs to narrow results.
+- Toggle **Script display** (`Both`, `Tibetan`, `Wylie`) and **Light / Dark reading mode** from the toolbar.
+
+### Reading & Cross-References
+
+- Entries present in both lexicons can be viewed **Stacked** or **Side by Side**.
+- Click any inline cross-reference (parsed from `{wylie}` markup) to follow it directly, and use the **Back / Forward** arrows to step through your lookup trail.
+- Use **Component terms** and **Compounds beginning with …** below each entry to explore related vocabulary.
+- Click **Save** to store a term in your browser's local study glossary.
+
+### Phrase Reader
+
+- Paste a Tibetan Unicode sentence or Wylie passage (or click an example passage) and choose **Analyze Phrase**.
+- Use the lexicon scope chips (**All**, **Rangjung Yeshe**, **Ives Waldo**, **84000**) to select all, any single dictionary, or any combination.
+- The server splits clauses on shad/punctuation and runs **greedy longest-match segmentation** (up to 7 syllables per compound) against the selected lexicons.
+- Click any matched segment to inspect its full entries below, or click **Open in Dictionary** to continue browsing there.
+
+### Browse & Saved Glossary
+
+- **Browse** indexes headwords alphabetically by initial Wylie letter (`'`, `a`–`z`) with source filtering, prefix narrowing, and pagination.
+- **Saved** keeps bookmarked entries and personal translation notes in `localStorage`. Export your list at any time as **CSV** or **Markdown**.
+
+## Backend API
+
+All endpoints are served by `server.ts`:
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/meta` | Returns exact corpus counts, per-letter counts, and featured terms |
+| `GET /api/search?q=&mode=&dict=&limit=&offset=` | Searches by auto-detected mode, Wylie/Tibetan, or English (`dict`: `all`, `ry`, `iw`, `84000`, `shared`) |
+| `GET /api/entry?wylie=` | Returns full RY, IW & 84000 definitions, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
+| `GET /api/analyze?text=&dicts=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`) |
+| `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
+
+## Deploying to Cloudflare Workers + D1 (Free Tier)
+
+For a strict hard **$0** free-tier cap (no surprise overage billing), deploy the built frontend on **Workers Static Assets** with **Cloudflare D1** (SQLite + FTS5) backing `/api/*`:
+
+- `wrangler.toml` — configures Workers Static Assets (`./dist`), SPA routing, and the `DB` D1 binding
+- `cloudflare/schema.sql` — creates the indexed `entries` table and `entries_fts` (FTS5) virtual table (~145 MB total once populated, well under D1's 500 MB free database limit)
+- `worker/index.ts` — implements `/api/meta`, `/api/search`, `/api/entry`, `/api/browse`, and `/api/analyze` using D1 + batched `IN (...)` queries
+- `worker/meta.ts` — precomputed corpus stats and featured terms (0 D1 reads per load)
+- `scripts/build-d1-seed.ts` — builds chunked SQL seed files in `cloudflare/seed/` (~3.5 MB each) and regenerates `worker/meta.ts`
+
+### Deployment Steps
+
+```bash
+# 1. Authenticate with Cloudflare
+npx wrangler login
+
+# 2. Create the D1 database and copy the returned database_id into wrangler.toml
+npx wrangler d1 create tsig-dzod-db
+
+# 3. Generate SQL seed chunks + worker/meta.ts (26 files, ~85 MB total)
+npm run cf:prepare
+
+# 4. (Optional) Seed and test locally with Wrangler
+npm run cf:seed:local
+npm run cf:dev
+
+# 5. Upload schema, chunks, and FTS5 index to remote D1
+npm run cf:seed:remote
+
+# 6. Build the React frontend and deploy Worker + Static Assets
+npm run cf:deploy
+```
+
+## Adding More Dictionaries Later
+
+Both dictionaries use Christian Steinert's UTF-8 pipe-delimited format (`wylie|definition`, one entry per line, `#` lines ignored). To layer in additional lexicons (for example `01-Hopkins2015`, `07-JimValby`, `09-DanMartin`, or `43-84000Dict`):
+
+1. Add the raw file under `data/` and its source URL in `server.ts` (and `scripts/build-d1-seed.ts` for D1).
+2. Extend `DictKey` / `DictFilter`, `LexiconRecord`, and `loadLexicon()` in `server.ts` to ingest the new file.
+3. Add the corresponding section and filter option in `src/types.ts`, `src/components/EntryCanvas.tsx`, and `src/App.tsx`.
+
+## Attribution & Sources
+
+- **Rangjung Yeshe Tibetan-English Dharma Dictionary** — compiled and edited by Erik Pema Kunsang and contributors at Rangjung Yeshe Publications and the Tsadra Foundation.
+- **Ives Waldo Tibetan-English Glossary** — compiled by Ives Waldo.
+- **84000 Glossary** — from *84000: Translating the Words of the Buddha*, including authority types (`term`, `person`, `place`, `text`), Sanskrit equivalents, synonyms, and links to original authority entries.
+- Raw pipe-delimited source editions sourced from Christian Steinert's open-source repository: [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary).
+- Wylie / Tibetan Unicode conversion powered by [`tibetan-ewts-converter`](https://github.com/rogerespel/ewts-js).
+
+Copyright of each dictionary remains with its respective authors and editors.

@@ -7,6 +7,7 @@ import {
   Check,
   Columns2,
   Copy,
+  ExternalLink,
   Rows2,
 } from 'lucide-react';
 import type {EntryDetail, ScriptDisplay} from '../types';
@@ -93,19 +94,22 @@ export function EntryCanvas({
     return (
       <article className="py-16 px-6 lg:px-10">
         <p className="text-sm text-[#6E655D] dark:text-[#A8A095]">
-          Select a headword from the index to inspect Rangjung Yeshe and Ives Waldo definitions.
+          Select a headword from the index to inspect Rangjung Yeshe, Ives Waldo, and 84000
+          definitions.
         </p>
       </article>
     );
   }
 
-  const totalSenses = entry.ry.length + entry.iw.length;
+  const activeSourceCount =
+    Number(entry.inRy) + Number(entry.inIw) + Number(entry.in84000);
+  const totalSenses = entry.ry.length + entry.iw.length + entry.e84Entries.length;
 
   return (
-    <article className="py-6 px-6 lg:px-10 max-w-4xl">
+    <article className="py-6 px-6 lg:px-10 max-w-5xl">
       {/* Quiet Entry Action & History Row */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-stone-200 dark:border-stone-800">
-        <div className="flex items-center gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6E655D] dark:text-[#A8A095]">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -127,19 +131,21 @@ export function EntryCanvas({
             </button>
           </div>
           <span aria-hidden="true">·</span>
-          <span>{formatSourceLabel(entry.inRy, entry.inIw)}</span>
+          <span>{formatSourceLabel(entry.inRy, entry.inIw, entry.in84000)}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
             {totalSenses} {totalSenses === 1 ? 'definition' : 'definitions'}
           </span>
-          <span aria-hidden="true" className="hidden sm:inline">·</span>
+          <span aria-hidden="true" className="hidden sm:inline">
+            ·
+          </span>
           <span className="hidden sm:inline tabular-nums">
             {entry.syllableCount} {entry.syllableCount === 1 ? 'syllable' : 'syllables'}
           </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {entry.inBoth && (
+          {activeSourceCount >= 2 && (
             <button
               type="button"
               onClick={() =>
@@ -242,12 +248,22 @@ export function EntryCanvas({
             )}
           </button>
         </div>
+
+        {/* Quiet Sanskrit equivalent line from 84000 */}
+        {entry.e84Sanskrit.length > 0 && (
+          <p className="text-sm text-[#6E655D] dark:text-[#A8A095] mt-2">
+            <span className="text-xs tracking-wide mr-2">Sanskrit</span>
+            <span className="italic text-[#44403C] dark:text-[#D6CFC5]">
+              {entry.e84Sanskrit.join('; ')}
+            </span>
+          </p>
+        )}
       </header>
 
       {/* Lexicon Definitions */}
       <div
         className={
-          entry.inBoth && compareLayout === 'parallel'
+          activeSourceCount >= 2 && compareLayout === 'parallel'
             ? 'grid grid-cols-1 xl:grid-cols-2 gap-8 xl:gap-10 pb-8'
             : 'space-y-9 pb-8'
         }
@@ -323,6 +339,109 @@ export function EntryCanvas({
             </div>
           </section>
         )}
+
+        {entry.in84000 && (
+          <section
+            aria-labelledby="e84-heading"
+            className={
+              activeSourceCount === 3 && compareLayout === 'parallel'
+                ? 'xl:col-span-2'
+                : undefined
+            }
+          >
+            <div className="flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#1E3A5F]/25 dark:border-[#93B5E1]/30">
+              <h2
+                id="e84-heading"
+                className="font-display text-xl font-semibold text-[#1E3A5F] dark:text-[#93B5E1]"
+              >
+                84000 Glossary
+              </h2>
+              <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums whitespace-nowrap shrink-0">
+                {entry.e84Entries.length > 0
+                  ? `${entry.e84Entries.length} ${
+                      entry.e84Entries.length === 1 ? 'entry' : 'entries'
+                    }`
+                  : 'Reference'}
+              </span>
+            </div>
+
+            {entry.e84Entries.length > 0 && (
+              <div className="space-y-5">
+                {entry.e84Entries.map((item, idx) => (
+                  <div key={idx} className={entry.e84Entries.length > 1 ? 'flex gap-3.5' : ''}>
+                    {entry.e84Entries.length > 1 && (
+                      <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[5px] shrink-0 w-5">
+                        {idx + 1}.
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      {(item.category || item.sourceUrl) && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6E655D] dark:text-[#A8A095]">
+                          {item.category && (
+                            <span className="capitalize italic">{item.category}</span>
+                          )}
+                          {item.category && item.sourceUrl && (
+                            <span aria-hidden="true">·</span>
+                          )}
+                          {item.sourceUrl && (
+                            <a
+                              href={item.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[#1E3A5F] dark:text-[#93B5E1] hover:underline"
+                            >
+                              <span>84000 authority</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                      <RichDefinition
+                        text={item.text}
+                        crossRefs={entry.crossRefs}
+                        scriptDisplay={scriptDisplay}
+                        onSelectTerm={onSelectTerm}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {entry.e84Synonyms.length > 0 && entry.e84Entries.length === 0 && (
+              <div className="text-sm text-[#44403C] dark:text-[#D6CFC5] leading-relaxed">
+                <span className="text-xs text-[#6E655D] dark:text-[#A8A095] mr-2">
+                  Synonyms
+                </span>
+                {entry.e84Synonyms.map((syn, i) => (
+                  <span key={syn.wylie}>
+                    {i > 0 && <span className="text-[#6E655D] dark:text-[#A8A095]">, </span>}
+                    {syn.exists ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectTerm(syn.wylie)}
+                        className="underline decoration-[#1E3A5F]/40 dark:decoration-[#93B5E1]/40 underline-offset-[3px] text-[#1E3A5F] dark:text-[#93B5E1] hover:decoration-current cursor-pointer"
+                      >
+                        {scriptDisplay === 'tibetan' && syn.tibetan ? (
+                          <span className="font-tibetan">{syn.tibetan}</span>
+                        ) : scriptDisplay === 'both' && syn.tibetan ? (
+                          <>
+                            <span className="font-tibetan">{syn.tibetan}</span>
+                            <span className="text-xs opacity-80 ml-1">({syn.wylie})</span>
+                          </>
+                        ) : (
+                          syn.wylie
+                        )}
+                      </button>
+                    ) : (
+                      <span className="italic">{syn.wylie}</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {/* Component / Root Terms */}
@@ -349,8 +468,8 @@ export function EntryCanvas({
                       {comp.wylie}
                     </span>
                   )}
-                  <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] shrink-0">
-                    {comp.inBoth ? 'RY · IW' : ''}
+                  <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
+                    {formatCompactSource(comp.inRy, comp.inIw, comp.in84000)}
                   </span>
                 </div>
                 {scriptDisplay === 'both' && (
@@ -384,7 +503,7 @@ export function EntryCanvas({
                 onClick={() => onSelectTerm(rel.wylie)}
                 className="w-full py-2.5 text-left flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4 group hover:bg-stone-100/70 dark:hover:bg-stone-800/40 px-2 -mx-2 rounded transition-colors cursor-pointer"
               >
-                <div className="sm:w-[38%] shrink-0 flex flex-col">
+                <div className="sm:w-[36%] shrink-0 flex flex-col">
                   {scriptDisplay !== 'wylie' && rel.tibetan && (
                     <span className="font-tibetan text-[15.5px] text-[#1C1917] dark:text-[#F2EFE9] group-hover:text-[#8B261D] dark:group-hover:text-[#E28376] transition-colors">
                       {rel.tibetan}
@@ -399,7 +518,7 @@ export function EntryCanvas({
                     {rel.preview}
                   </span>
                   <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                    {formatCompactSource(rel.inRy, rel.inIw)}
+                    {formatCompactSource(rel.inRy, rel.inIw, rel.in84000)}
                   </span>
                 </div>
               </button>

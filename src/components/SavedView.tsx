@@ -45,19 +45,29 @@ export function SavedView({
       b.tibetan.includes(q) ||
       b.ryPreview.toLowerCase().includes(q) ||
       b.iwPreview.toLowerCase().includes(q) ||
+      (b.e84Preview || '').toLowerCase().includes(q) ||
       b.note.toLowerCase().includes(q)
     );
   });
 
   const handleExportCsv = () => {
-    const header = ['Tibetan', 'Wylie', 'Sources', 'Rangjung Yeshe', 'Ives Waldo', 'Notes'].join(',');
+    const header = [
+      'Tibetan',
+      'Wylie',
+      'Sources',
+      'Rangjung Yeshe',
+      'Ives Waldo',
+      '84000',
+      'Notes',
+    ].join(',');
     const rows = bookmarks.map((b) =>
       [
         escapeCsvCell(b.tibetan),
         escapeCsvCell(b.wylie),
-        escapeCsvCell(formatSourceLabel(b.inRy, b.inIw)),
+        escapeCsvCell(formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000))),
         escapeCsvCell(b.ryPreview),
         escapeCsvCell(b.iwPreview),
+        escapeCsvCell(b.e84Preview || ''),
         escapeCsvCell(b.note),
       ].join(',')
     );
@@ -70,9 +80,10 @@ export function SavedView({
       '',
       ...bookmarks.flatMap((b) => [
         `## ${b.tibetan} (${b.wylie})`,
-        `Sources: ${formatSourceLabel(b.inRy, b.inIw)}`,
+        `Sources: ${formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000))}`,
         b.ryPreview ? `- **Rangjung Yeshe:** ${b.ryPreview}` : '',
         b.iwPreview ? `- **Ives Waldo:** ${b.iwPreview}` : '',
+        b.e84Preview ? `- **84000:** ${b.e84Preview}` : '',
         b.note ? `- **Notes:** ${b.note}` : '',
         '',
       ]),
@@ -155,7 +166,7 @@ export function SavedView({
                     </div>
                   </button>
                   <p className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
-                    {formatSourceLabel(item.inRy, item.inIw)}
+                    {formatSourceLabel(item.inRy, item.inIw, Boolean(item.in84000))}
                   </p>
                   <div className="flex items-center gap-4 mt-3 text-xs">
                     <button
@@ -192,6 +203,14 @@ export function SavedView({
                         IW
                       </span>
                       {item.iwPreview}
+                    </p>
+                  )}
+                  {item.e84Preview && (
+                    <p className="text-sm text-[#292524] dark:text-[#E7E2D9] leading-relaxed">
+                      <span className="text-xs font-medium text-[#1E3A5F] dark:text-[#93B5E1] mr-2">
+                        84000
+                      </span>
+                      {item.e84Preview}
                     </p>
                   )}
                   <textarea

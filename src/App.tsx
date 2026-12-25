@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Moon, Search, Shuffle, Sun, X} from 'lucide-react';
+import {Moon, Search, Sun, X} from 'lucide-react';
 import type {
   ActiveView,
   DictFilter,
@@ -221,21 +221,6 @@ export default function App() {
     void fetchEntry(navHistory[nextIdx]);
   };
 
-  const handleRandomTerm = async () => {
-    try {
-      const targetDict = dictFilter === 'all' ? 'shared' : dictFilter;
-      const resp = await fetch(`/api/random?dict=${targetDict}`);
-      if (resp.ok) {
-        const data: {wylie: string} = await resp.json();
-        if (data.wylie) {
-          selectTerm(data.wylie, {switchToDictionary: true});
-        }
-      }
-    } catch {
-      // ignore network issue
-    }
-  };
-
   const handleToggleBookmark = (item: EntryDetail) => {
     setBookmarks((prev) => {
       const exists = prev.some((b) => b.wylie === item.wylie);
@@ -247,8 +232,12 @@ export default function App() {
         tibetan: item.tibetan,
         inRy: item.inRy,
         inIw: item.inIw,
+        in84000: item.in84000,
         ryPreview: item.ry[0] ? stripMarkupForExport(item.ry[0]).slice(0, 260) : '',
         iwPreview: item.iw[0] ? stripMarkupForExport(item.iw[0]).slice(0, 260) : '',
+        e84Preview: item.e84Entries[0]
+          ? stripMarkupForExport(item.e84Entries[0].text).slice(0, 260)
+          : '',
         note: '',
         savedAt: new Date().toISOString(),
       };
@@ -322,18 +311,6 @@ export default function App() {
               );
             })}
           </nav>
-
-          {/* Zone 3: 1 primary action */}
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => void handleRandomTerm()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#1C1917] dark:bg-[#F2EFE9] text-[#FBF9F5] dark:text-[#141210] rounded hover:bg-[#8B261D] dark:hover:bg-[#E28376] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B261D]"
-            >
-              <Shuffle className="w-3.5 h-3.5" />
-              <span>Random Term</span>
-            </button>
-          </div>
         </div>
 
         {/* Compact mobile navigation row */}
@@ -378,7 +355,7 @@ export default function App() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search Wylie (rig pa), Tibetan Unicode (རིག་པ), or English (emptiness)…"
-                  aria-label="Search Rangjung Yeshe and Ives Waldo dictionaries"
+                  aria-label="Search Rangjung Yeshe, Ives Waldo, and 84000 dictionaries"
                   className="w-full pl-11 pr-20 py-3.5 text-[16px] bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-[#8A8076] dark:placeholder:text-[#78716C] focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062] transition-colors"
                 />
                 {query ? (
@@ -415,9 +392,10 @@ export default function App() {
                     {(
                       [
                         {id: 'all', label: 'All Sources'},
-                        {id: 'shared', label: 'Shared'},
+                        {id: 'shared', label: 'In All 3'},
                         {id: 'ry', label: 'Rangjung Yeshe'},
                         {id: 'iw', label: 'Ives Waldo'},
+                        {id: '84000', label: '84000'},
                       ] as const
                     ).map((opt) => (
                       <button
@@ -521,11 +499,13 @@ export default function App() {
               {/* Quiet Corpus Metadata Line */}
               {meta && (
                 <p className="mt-3.5 text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
-                  <span>{meta.ryEntries.toLocaleString()} Rangjung Yeshe entries</span>
+                  <span>{meta.ryEntries.toLocaleString()} Rangjung Yeshe</span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.iwEntries.toLocaleString()} Ives Waldo entries</span>
+                  <span>{meta.iwEntries.toLocaleString()} Ives Waldo</span>
                   <span aria-hidden="true" className="mx-2">·</span>
-                  <span>{meta.sharedHeadwords.toLocaleString()} shared headwords</span>
+                  <span>{meta.e84Headwords.toLocaleString()} 84000 headwords</span>
+                  <span aria-hidden="true" className="mx-2">·</span>
+                  <span>{meta.sharedHeadwords.toLocaleString()} in all three</span>
                 </p>
               )}
             </section>
@@ -609,7 +589,7 @@ export default function App() {
                                   </span>
                                 )}
                                 <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                                  {formatCompactSource(hit.inRy, hit.inIw)}
+                                  {formatCompactSource(hit.inRy, hit.inIw, hit.in84000)}
                                 </span>
                               </div>
                               {scriptDisplay === 'both' && (
@@ -669,7 +649,7 @@ export default function App() {
                                     </span>
                                   )}
                                   <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                                    {formatCompactSource(item.inRy, item.inIw)}
+                                    {formatCompactSource(item.inRy, item.inIw, item.in84000)}
                                   </span>
                                 </div>
                                 {scriptDisplay === 'both' && (
@@ -762,7 +742,7 @@ export default function App() {
       <footer className="border-t border-stone-200 dark:border-stone-800 mt-10">
         <div className="max-w-[1380px] mx-auto px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
           <p>
-            Tsig Dzöd · Rangjung Yeshe &amp; Ives Waldo lexicons · Copyright remains with
+            Tsig Dzöd · Rangjung Yeshe, Ives Waldo &amp; 84000 lexicons · Copyright remains with
             respective authors and editors.
           </p>
           <div className="flex items-center gap-5 shrink-0">

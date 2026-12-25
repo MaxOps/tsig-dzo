@@ -9,7 +9,7 @@ import {
   Rows2,
 } from 'lucide-react';
 import type {EntryDetail, ScriptDisplay} from '../types';
-import {formatCompactSource, formatSourceLabel} from '../lib/textParser';
+import {formatCompactSource} from '../lib/textParser';
 import {RichDefinition} from './RichDefinition';
 
 interface EntryCanvasProps {
@@ -126,7 +126,7 @@ export function EntryCanvas({
             </button>
           </div>
           <span aria-hidden="true">·</span>
-          <span>{formatSourceLabel(entry.inRy, entry.inIw, entry.in84000, entry.inTcm)}</span>
+          <span>{formatCompactSource(entry.inRy, entry.inIw, entry.in84000, entry.inTcm)}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
             {totalSenses} {totalSenses === 1 ? 'definition' : 'definitions'}

@@ -249,7 +249,7 @@ async function main() {
   let sharedHeadwords = 0;
 
   const MAX_CHUNK_BYTES = 3.5 * 1024 * 1024; // ~3.5 MB per file for safe D1 upload
-  const ROWS_PER_INSERT = 80;
+  const ROWS_PER_INSERT = 10;
 
   let chunkIdx = 1;
   let chunkLines: string[] = [];

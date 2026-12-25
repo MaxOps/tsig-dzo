@@ -58,51 +58,49 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-stone-200 dark:border-stone-800">
-        <div>
-          <p className="text-xs tracking-wide text-[#6E655D] dark:text-[#A8A095] mb-2">
-            Alphabetical Wylie index
-          </p>
-          <h1 className="font-display text-[clamp(2rem,3.5vw,2.75rem)] leading-[1.15] text-[#1C1917] dark:text-[#F2EFE9]">
-            Browse all four lexicons
-          </h1>
-        </div>
+      <div className="pb-6 border-b border-stone-200 dark:border-stone-800">
+        <p className="text-xs tracking-wide text-[#6E655D] dark:text-[#A8A095] mb-2">
+          Alphabetical Wylie index
+        </p>
+        <h1 className="font-display text-[clamp(2rem,3.5vw,2.75rem)] leading-[1.15] text-[#1C1917] dark:text-[#F2EFE9]">
+          Browse all four lexicons
+        </h1>
+      </div>
 
-        {/* Dictionary Filter Segmented Control */}
-        <div
-          role="tablist"
-          aria-label="Filter lexicon source"
-          className="flex flex-wrap items-center gap-1 p-1 bg-[#F2EFE9] dark:bg-[#1E1B18] rounded-md self-start"
-        >
-          {(
-            [
-              {id: 'all', label: 'All Sources'},
-              {id: 'shared', label: 'In All 4'},
-              {id: 'ry', label: 'Rangjung Yeshe'},
-              {id: 'iw', label: 'Ives Waldo'},
-              {id: '84000', label: '84000'},
-              {id: 'tcm', label: 'Tshig Mdzod Chen Mo'},
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              role="tab"
-              aria-selected={dict === opt.id}
-              onClick={() => {
-                setDict(opt.id);
-                setOffset(0);
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                dict === opt.id
-                  ? 'bg-white dark:bg-[#2A2622] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
-                  : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+      {/* Dictionary Filter Segmented Control - moved above input */}
+      <div
+        role="tablist"
+        aria-label="Filter lexicon source"
+        className="flex flex-wrap items-center gap-1 p-1 bg-[#F2EFE9] dark:bg-[#1E1B18] rounded-md mb-6"
+      >
+        {(
+          [
+            {id: 'all', label: 'All Sources'},
+            {id: 'shared', label: 'In All 4'},
+            {id: 'ry', label: 'Rangjung Yeshe'},
+            {id: 'iw', label: 'Ives Waldo'},
+            {id: '84000', label: '84000'},
+            {id: 'tcm', label: 'Tshig Mdzod Chen Mo'},
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            role="tab"
+            aria-selected={dict === opt.id}
+            onClick={() => {
+              setDict(opt.id);
+              setOffset(0);
+            }}
+            className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              dict === opt.id
+                ? 'bg-white dark:bg-[#2A2622] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
+                : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
       </div>
 
       {/* Letter Rail */}
@@ -133,8 +131,8 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
         })}
       </div>
 
-      {/* Narrow Prefix & Pagination Summary */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-4">
+      {/* Narrow Prefix & Pagination Summary - separate section */}
+      <div className="py-4">
         <div className="flex items-center gap-3">
           <input
             type="text"

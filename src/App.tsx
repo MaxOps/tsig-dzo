@@ -16,12 +16,10 @@ import {
   loadBookmarks,
   loadRecentTerms,
   loadSavedExplanations,
-  loadScriptDisplay,
   loadTheme,
   saveBookmarks,
   saveRecentTerms,
   saveSavedExplanations,
-  saveScriptDisplay,
   saveTheme,
 } from './lib/storage';
 import {EntryCanvas} from './components/EntryCanvas';
@@ -29,6 +27,7 @@ import {PhraseReaderView} from './components/PhraseReaderView';
 import {BrowseView} from './components/BrowseView';
 import {SavedView} from './components/SavedView';
 import {SourcesView} from './components/SourcesView';
+import {apiFetch} from './lib/api';
 
 const DEFAULT_ENTRY = 'rig pa';
 
@@ -38,7 +37,7 @@ export default function App() {
 
   // Preferences
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
-  const [scriptDisplay, setScriptDisplay] = useState<ScriptDisplay>(() => loadScriptDisplay());
+  const scriptDisplay: ScriptDisplay = 'both';
 
   // Search state
   const [query, setQuery] = useState('');
@@ -79,10 +78,6 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    saveScriptDisplay(scriptDisplay);
-  }, [scriptDisplay]);
-
-  useEffect(() => {
     saveBookmarks(bookmarks);
   }, [bookmarks]);
 
@@ -106,7 +101,7 @@ export default function App() {
 
   // Load corpus metadata
   useEffect(() => {
-    fetch('/api/meta')
+    apiFetch('/api/meta')
       .then((r) => (r.ok ? r.json() : null))
       .then((data: LexiconMeta | null) => {
         if (data) setMeta(data);
@@ -122,7 +117,7 @@ export default function App() {
     setEntryError(null);
     setMissingTerm(null);
     try {
-      const resp = await fetch(`/api/entry?wylie=${encodeURIComponent(wylie)}`);
+      const resp = await apiFetch(`/api/entry?wylie=${encodeURIComponent(wylie)}`);
       if (reqId !== entryRequestIdRef.current) return;
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
@@ -212,7 +207,7 @@ export default function App() {
           dict: dictFilter,
           limit: '50',
         });
-        const resp = await fetch(`/api/search?${params.toString()}`, {
+        const resp = await apiFetch(`/api/search?${params.toString()}`, {
           signal: controller.signal,
         });
         if (resp.ok) {
@@ -509,33 +504,6 @@ export default function App() {
 
                 {/* Display Preferences: Script Mode + Reading Theme */}
                 <div className="flex items-center gap-3 shrink-0">
-                  <div
-                    role="group"
-                    aria-label="Script display"
-                    className="flex items-center gap-1 p-1 bg-[#F2EFE9] dark:bg-[#1E1B18] rounded-md"
-                  >
-                    {(
-                      [
-                        {id: 'both', label: 'Both'},
-                        {id: 'tibetan', label: 'Tibetan'},
-                        {id: 'wylie', label: 'Wylie'},
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setScriptDisplay(opt.id)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          scriptDisplay === opt.id
-                            ? 'bg-white dark:bg-[#2A2622] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
-                            : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
                   <button
                     type="button"
                     onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
@@ -612,7 +580,7 @@ export default function App() {
                               }`}
                             >
                               <div className="flex items-baseline justify-between gap-2">
-                                {scriptDisplay !== 'wylie' && hit.tibetan ? (
+                                {hit.tibetan ? (
                                   <span
                                     className={`font-tibetan text-[16.5px] leading-snug truncate ${
                                       active
@@ -637,11 +605,9 @@ export default function App() {
                                   {formatCompactSource(hit.inRy, hit.inIw, hit.in84000, hit.inTcm)}
                                 </span>
                               </div>
-                              {scriptDisplay === 'both' && (
-                                <p className="text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] truncate">
-                                  {hit.wylie}
-                                </p>
-                              )}
+                              <p className="text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] truncate">
+                                {hit.wylie}
+                              </p>
                               <p
                                 className={
                                   hit.previewSource === 'tcm'

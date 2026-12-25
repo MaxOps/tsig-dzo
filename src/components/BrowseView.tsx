@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import type {BrowseResponse, DictFilter, LexiconMeta, ScriptDisplay} from '../types';
 import {formatCompactSource} from '../lib/textParser';
+import {apiFetch} from '../lib/api';
 
 interface BrowseViewProps {
   meta: LexiconMeta | null;
@@ -32,7 +33,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
           limit: String(PAGE_SIZE),
           offset: String(offset),
         });
-        const resp = await fetch(`/api/browse?${params.toString()}`, {
+        const resp = await apiFetch(`/api/browse?${params.toString()}`, {
           signal: controller.signal,
         });
         if (resp.ok) {

@@ -159,41 +159,40 @@ export function EntryCanvas({
               onClick={() =>
                 setCompareLayout((prev) => (prev === 'stacked' ? 'parallel' : 'stacked'))
               }
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] border border-stone-200 dark:border-stone-800 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Toggle parallel or stacked comparison"
+              className="hidden sm:inline-flex items-center justify-center p-1.5 text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] border border-stone-200 dark:border-stone-800 rounded transition-colors shrink-0 cursor-pointer"
+              aria-label={
+                compareLayout === 'stacked'
+                  ? 'Switch to side-by-side comparison'
+                  : 'Switch to stacked comparison'
+              }
+              title={
+                compareLayout === 'stacked'
+                  ? 'Switch to side-by-side comparison'
+                  : 'Switch to stacked comparison'
+              }
             >
               {compareLayout === 'stacked' ? (
-                <>
-                  <Columns2 className="w-3.5 h-3.5" />
-                  <span>Side by Side</span>
-                </>
+                <Columns2 className="w-3.5 h-3.5" />
               ) : (
-                <>
-                  <Rows2 className="w-3.5 h-3.5" />
-                  <span>Stacked</span>
-                </>
+                <Rows2 className="w-3.5 h-3.5" />
               )}
             </button>
           )}
           <button
             type="button"
             onClick={() => onToggleBookmark(entry)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            aria-label={isBookmarked ? 'Remove saved entry' : 'Save entry'}
+            title={isBookmarked ? 'Remove saved entry' : 'Save entry'}
+            className={`inline-flex items-center justify-center p-1.5 rounded border transition-colors shrink-0 cursor-pointer ${
               isBookmarked
                 ? 'border-[#8B261D]/40 bg-[#8B261D]/8 text-[#8B261D] dark:border-[#D97062]/45 dark:bg-[#D97062]/12 dark:text-[#E28376]'
                 : 'border-stone-200 dark:border-stone-800 text-[#44403C] dark:text-[#D6CFC5] hover:border-stone-300 dark:hover:border-stone-700'
             }`}
           >
             {isBookmarked ? (
-              <>
-                <BookmarkCheck className="w-3.5 h-3.5" />
-                <span>Saved</span>
-              </>
+              <BookmarkCheck className="w-3.5 h-3.5" />
             ) : (
-              <>
-                <Bookmark className="w-3.5 h-3.5" />
-                <span>Save</span>
-              </>
+              <Bookmark className="w-3.5 h-3.5" />
             )}
           </button>
         </div>

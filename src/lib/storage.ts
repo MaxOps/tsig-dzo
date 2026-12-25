@@ -1,10 +1,9 @@
-import type {SavedBookmark, SavedExplanation, ScriptDisplay} from '../types';
+import type {SavedBookmark, SavedExplanation} from '../types';
 
 const BOOKMARKS_KEY = 'tsig_dzod_bookmarks_v1';
 const EXPLANATIONS_KEY = 'tsig_dzod_explanations_v1';
 const HISTORY_KEY = 'tsig_dzod_history_v1';
 const THEME_KEY = 'tsig_dzod_theme_v1';
-const SCRIPT_KEY = 'tsig_dzod_script_v1';
 
 export function loadBookmarks(): SavedBookmark[] {
   try {
@@ -76,24 +75,6 @@ export function loadTheme(): 'light' | 'dark' {
 export function saveTheme(theme: 'light' | 'dark'): void {
   try {
     localStorage.setItem(THEME_KEY, theme);
-  } catch {
-    // ignore
-  }
-}
-
-export function loadScriptDisplay(): ScriptDisplay {
-  try {
-    const stored = localStorage.getItem(SCRIPT_KEY);
-    if (stored === 'both' || stored === 'tibetan' || stored === 'wylie') return stored;
-  } catch {
-    // ignore
-  }
-  return 'both';
-}
-
-export function saveScriptDisplay(mode: ScriptDisplay): void {
-  try {
-    localStorage.setItem(SCRIPT_KEY, mode);
   } catch {
     // ignore
   }

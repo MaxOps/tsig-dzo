@@ -18,6 +18,7 @@ import type {
   ScriptDisplay,
 } from '../types';
 import {formatCompactSource} from '../lib/textParser';
+import {apiFetch} from '../lib/api';
 import {EntryCanvas} from './EntryCanvas';
 
 type LexiconId = 'ry' | 'iw' | '84000' | 'tcm';
@@ -280,7 +281,7 @@ export function PhraseReaderView({
     setLoadingEntry(true);
     setEntryError(null);
     try {
-      const resp = await fetch(`/api/entry?wylie=${encodeURIComponent(wylie)}`);
+      const resp = await apiFetch(`/api/entry?wylie=${encodeURIComponent(wylie)}`);
       if (!resp.ok) {
         const data = await resp.json().catch(() => ({}));
         setEntry(null);
@@ -320,7 +321,7 @@ export function PhraseReaderView({
         text: trimmed,
         dicts: dicts.join(','),
       });
-      const resp = await fetch(`/api/analyze?${params.toString()}`);
+      const resp = await apiFetch(`/api/analyze?${params.toString()}`);
       if (!resp.ok) {
         const data = await resp.json().catch(() => ({}));
         setAnalyzeError(data.error || 'Failed to segment phrase.');
@@ -356,7 +357,7 @@ export function PhraseReaderView({
     }
 
     try {
-      const resp = await fetch('/api/explain', {
+      const resp = await apiFetch('/api/explain', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({text: trimmed}),

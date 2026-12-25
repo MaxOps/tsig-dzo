@@ -589,7 +589,7 @@ export default {
 
     try {
       if (pathname === '/api/meta') {
-        return jsonResponse(LEXICON_META, 200, CACHE_LONG);
+        return jsonResponse(LEXICON_META, 200, {'Cache-Control': 'no-store'});
       }
 
       if (pathname === '/api/search') {

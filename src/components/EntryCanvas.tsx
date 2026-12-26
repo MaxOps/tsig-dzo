@@ -210,7 +210,7 @@ export function EntryCanvas({
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3">
             {showTibetan && (
-              <h1
+              <h1 style={{ lineHeight: "32px", fontSize: "32px" }}
                 className={`font-tibetan font-tibetan-heading font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words ${
                   compactHeader
                     ? 'text-[clamp(1.375rem,2vw,1.75rem)]'
@@ -222,7 +222,7 @@ export function EntryCanvas({
             )}
 
             {showWylie && (
-              <p
+              <p style={{ position: "relative", paddingTop: "0px", top: "-12px" }}
                 className={`font-display text-[#44403C] dark:text-[#D6CFC5] tracking-[-0.01em] ${
                   showTibetan ? '' : 'mt-1'
                 } ${

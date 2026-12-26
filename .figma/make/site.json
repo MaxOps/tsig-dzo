@@ -1,0 +1,10 @@
+{
+  "description": "Max Lee — product design and UX",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

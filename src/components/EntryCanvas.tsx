@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import type {EntryDetail, ScriptDisplay} from '../types';
 import {formatCompactSource} from '../lib/textParser';
-import {RichDefinition} from './RichDefinition';
+import {LexiconSourceBadge, RichDefinition} from './RichDefinition';
 
 interface EntryCanvasProps {
   entry: EntryDetail | null;
@@ -94,6 +94,8 @@ export function EntryCanvas({
     Number(entry.inRy) + Number(entry.inIw) + Number(entry.in84000) + Number(entry.inTcm);
   const totalSenses =
     entry.ry.length + entry.iw.length + entry.e84Entries.length + entry.tcm.length;
+  const showTibetan = scriptDisplay !== 'wylie' && Boolean(entry.tibetan);
+  const showWylie = !compactHeader || scriptDisplay === 'wylie' || !entry.tibetan;
   const lastActiveSource = entry.inTcm
     ? 'tcm'
     : entry.in84000
@@ -170,7 +172,7 @@ export function EntryCanvas({
   );
 
   return (
-    <article className="py-6 px-6 lg:px-10 max-w-5xl">
+    <article className="py-6 px-0 max-w-5xl lg:px-10">
       {/* Quiet Entry Action & History Row */}
       {!compactHeader && (
         <div className="hidden md:flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-stone-200 dark:border-stone-800">
@@ -181,18 +183,18 @@ export function EntryCanvas({
                 onClick={onBack}
                 disabled={!canGoBack}
                 aria-label="Previous entry"
-                className="p-1.5 rounded hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className="py-1.5 px-3 rounded text-[#44403C] dark:text-[#D6CFC5] hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B261D] dark:focus-visible:outline-[#D97062]"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-4 h-4" strokeWidth={2.5} />
               </button>
               <button
                 type="button"
                 onClick={onForward}
                 disabled={!canGoForward}
                 aria-label="Next entry"
-                className="p-1.5 rounded hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className="py-1.5 px-3 rounded text-[#44403C] dark:text-[#D6CFC5] hover:bg-stone-200/70 dark:hover:bg-stone-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B261D] dark:focus-visible:outline-[#D97062]"
               >
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
               </button>
             </div>
             <span aria-hidden="true">·</span>
@@ -206,29 +208,33 @@ export function EntryCanvas({
       {/* Headword Block */}
       <header className="mb-8 flex items-start justify-between gap-4">
         <div className="min-w-0">
-          {scriptDisplay !== 'wylie' && entry.tibetan && (
-            <h1
-              className={`font-tibetan leading-[1.45] font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words ${
-                compactHeader
-                  ? 'text-[clamp(1.375rem,2vw,1.75rem)]'
-                  : 'text-[clamp(1.75rem,3vw,2.5rem)]'
-              }`}
-            >
-              {entry.tibetan}
-            </h1>
-          )}
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            {showTibetan && (
+              <h1
+                className={`font-tibetan font-tibetan-heading font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words ${
+                  compactHeader
+                    ? 'text-[clamp(1.375rem,2vw,1.75rem)]'
+                    : 'text-[clamp(1.75rem,3vw,2.5rem)]'
+                }`}
+              >
+                {entry.tibetan}
+              </h1>
+            )}
 
-          {(!compactHeader || scriptDisplay === 'wylie' || !entry.tibetan) && (
-            <p
-              className={`font-display text-[#44403C] dark:text-[#D6CFC5] tracking-[-0.01em] mt-1 ${
-                scriptDisplay === 'wylie'
-                  ? 'text-[clamp(2rem,3.6vw,2.75rem)] text-[#1C1917] dark:text-[#F2EFE9]'
-                  : 'text-2xl lg:text-[26px]'
-              }`}
-            >
-              {entry.wylie}
-            </p>
-          )}
+            {showWylie && (
+              <p
+                className={`font-display text-[#44403C] dark:text-[#D6CFC5] tracking-[-0.01em] ${
+                  showTibetan ? '' : 'mt-1'
+                } ${
+                  scriptDisplay === 'wylie'
+                    ? 'text-[clamp(2rem,3.6vw,2.75rem)] text-[#1C1917] dark:text-[#F2EFE9]'
+                    : 'text-2xl lg:text-[26px]'
+                }`}
+              >
+                {entry.wylie}
+              </p>
+            )}
+          </div>
 
           {/* Quiet Sanskrit equivalent line from 84000 */}
           {entry.e84Sanskrit.length > 0 && (
@@ -258,7 +264,7 @@ export function EntryCanvas({
       >
         {entry.inRy && (
           <section aria-labelledby="ry-heading">
-            <div className="flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#8B261D]/25 dark:border-[#D97062]/30">
+            <div className="hidden sm:flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#8B261D]/25 dark:border-[#D97062]/30">
               <h2
                 id="ry-heading"
                 className="font-display text-xl font-semibold text-[#8B261D] dark:text-[#E28376]"
@@ -284,6 +290,7 @@ export function EntryCanvas({
                       crossRefs={entry.crossRefs}
                       scriptDisplay={scriptDisplay}
                       onSelectTerm={onSelectTerm}
+                      sourceBadge="RY"
                     />
                   </div>
                 </div>
@@ -294,7 +301,7 @@ export function EntryCanvas({
 
         {entry.inIw && (
           <section aria-labelledby="iw-heading">
-            <div className="flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-stone-300 dark:border-stone-700">
+            <div className="hidden sm:flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-stone-300 dark:border-stone-700">
               <h2
                 id="iw-heading"
                 className="font-display text-xl font-semibold text-[#1C1917] dark:text-[#F2EFE9]"
@@ -320,6 +327,7 @@ export function EntryCanvas({
                       crossRefs={entry.crossRefs}
                       scriptDisplay={scriptDisplay}
                       onSelectTerm={onSelectTerm}
+                      sourceBadge="IW"
                     />
                   </div>
                 </div>
@@ -339,7 +347,7 @@ export function EntryCanvas({
                 : undefined
             }
           >
-            <div className="flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#1E3A5F]/25 dark:border-[#93B5E1]/30">
+            <div className="hidden sm:flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#1E3A5F]/25 dark:border-[#93B5E1]/30">
               <h2
                 id="e84-heading"
                 className="font-display text-xl font-semibold text-[#1E3A5F] dark:text-[#93B5E1]"
@@ -391,6 +399,7 @@ export function EntryCanvas({
                         crossRefs={entry.crossRefs}
                         scriptDisplay={scriptDisplay}
                         onSelectTerm={onSelectTerm}
+                        sourceBadge="84000"
                       />
                     </div>
                   </div>
@@ -400,6 +409,7 @@ export function EntryCanvas({
 
             {entry.e84Synonyms.length > 0 && entry.e84Entries.length === 0 && (
               <div className="text-sm text-[#44403C] dark:text-[#D6CFC5] leading-relaxed">
+                <LexiconSourceBadge source="84000" />
                 <span className="text-xs text-[#6E655D] dark:text-[#A8A095] mr-2">
                   Synonyms
                 </span>
@@ -444,7 +454,7 @@ export function EntryCanvas({
                 : undefined
             }
           >
-            <div className="flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#7C4A03]/25 dark:border-[#E5B567]/30">
+            <div className="hidden sm:flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#7C4A03]/25 dark:border-[#E5B567]/30">
               <h2
                 id="tcm-heading"
                 className="font-display text-xl font-semibold text-[#7C4A03] dark:text-[#E5B567]"
@@ -468,6 +478,7 @@ export function EntryCanvas({
                     </span>
                   )}
                   <div className="min-w-0 flex-1 font-tibetan text-[18.5px] leading-[1.95] text-[#1C1917] dark:text-[#F2EFE9] whitespace-pre-line">
+                    <LexiconSourceBadge source="TCM" />
                     {def}
                   </div>
                 </div>

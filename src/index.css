@@ -29,6 +29,10 @@
   font-feature-settings: "ccmp" 1, "mark" 1, "mkmk" 1;
 }
 
+.font-tibetan-heading {
+  line-height: .4;
+}
+
 .font-mono-ref {
   font-family: var(--font-mono);
 }

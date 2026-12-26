@@ -750,16 +750,18 @@ export function PhraseReaderView({
                         : 'border-dashed border-stone-300 dark:border-stone-700 bg-transparent opacity-75'
                     }`}
                   >
-                    {scriptDisplay !== 'wylie' && seg.tibetan && (
-                      <div className="font-tibetan text-lg leading-snug text-[#1C1917] dark:text-[#F2EFE9]">
-                        {seg.tibetan}
-                      </div>
-                    )}
-                    {scriptDisplay !== 'tibetan' && (
-                      <div className="text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] mt-0.5">
-                        {seg.text}
-                      </div>
-                    )}
+                    <div className="flex items-baseline gap-x-2">
+                      {scriptDisplay !== 'wylie' && seg.tibetan && (
+                        <div className="font-tibetan text-base leading-snug text-[#1C1917] dark:text-[#F2EFE9]">
+                          {seg.tibetan}
+                        </div>
+                      )}
+                      {scriptDisplay !== 'tibetan' && (
+                        <div className="text-xs font-medium text-[#57534E] dark:text-[#C8C0B4]">
+                          {seg.text}
+                        </div>
+                      )}
+                    </div>
                     <div
                       className={
                         seg.found && !seg.ryPreview && !seg.iwPreview && !seg.e84Preview && seg.tcmPreview

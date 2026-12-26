@@ -756,8 +756,11 @@ export function PhraseReaderView({
                           {seg.tibetan}
                         </div>
                       )}
+                      {scriptDisplay !== 'wylie' && seg.tibetan && scriptDisplay !== 'tibetan' && (
+                        <span aria-hidden="true" className="text-stone-400 dark:text-stone-500">·</span>
+                      )}
                       {scriptDisplay !== 'tibetan' && (
-                        <div className="text-xs font-medium text-[#57534E] dark:text-[#C8C0B4]">
+                        <div className="text-xs font-medium text-stone-400 dark:text-stone-500">
                           {seg.text}
                         </div>
                       )}

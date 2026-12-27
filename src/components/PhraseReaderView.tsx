@@ -235,6 +235,7 @@ export function PhraseReaderView({
   const [selectedDicts, setSelectedDicts] = useState<LexiconId[]>(['ry', 'iw', '84000', 'tcm']);
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [selectedSegment, setSelectedSegment] = useState<AnalysisSegment | null>(null);
+  const [selectedSegmentIdx, setSelectedSegmentIdx] = useState<number | null>(null);
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [loadingEntry, setLoadingEntry] = useState(false);
@@ -244,6 +245,16 @@ export function PhraseReaderView({
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
   const explainRequestIdRef = useRef(0);
+  const entryRequestIdRef = useRef(0);
+  const breakdownScrollRef = useRef<HTMLDivElement | null>(null);
+  const segmentBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const scrollSettleTimerRef = useRef<number | null>(null);
+  const isProgrammaticScrollRef = useRef(false);
+  const programmaticResetTimerRef = useRef<number | null>(null);
+  const analysisRef = useRef<AnalyzeResponse | null>(null);
+  const selectedSegmentIdxRef = useRef<number | null>(null);
+  analysisRef.current = analysis;
+  selectedSegmentIdxRef.current = selectedSegmentIdx;
 
   const currentExplainKey = explainResult ? explainResult.tibetan || explainResult.wylie : '';
   const isExplainSaved = Boolean(currentExplainKey && savedExplanationIds.has(currentExplainKey));
@@ -271,31 +282,149 @@ export function PhraseReaderView({
     setExplaining(false);
     setAnalysis(null);
     setSelectedSegment(null);
+    setSelectedSegmentIdx(null);
     setEntry(null);
     onClearInitialExplanation?.();
   }, [initialExplanation, onClearInitialExplanation, scriptDisplay]);
 
   const allSelected = selectedDicts.length === ALL_LEXICONS.length;
 
+  const isMobileBreakdown = () =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
+
+  const clearProgrammaticScrollGuard = () => {
+    isProgrammaticScrollRef.current = false;
+    if (programmaticResetTimerRef.current !== null) {
+      window.clearTimeout(programmaticResetTimerRef.current);
+      programmaticResetTimerRef.current = null;
+    }
+  };
+
+  const scrollSegmentToLeft = (idx: number, behavior: ScrollBehavior = 'smooth') => {
+    if (!isMobileBreakdown()) return;
+    const container = breakdownScrollRef.current;
+    const btn = segmentBtnRefs.current.get(idx);
+    if (!container || !btn) return;
+    const scrollPadLeft = parseFloat(window.getComputedStyle(container).scrollPaddingLeft) || 0;
+    const anchorX = container.getBoundingClientRect().left + scrollPadLeft;
+    const delta = btn.getBoundingClientRect().left - anchorX;
+    if (Math.abs(delta) < 1) return;
+
+    isProgrammaticScrollRef.current = true;
+    if (programmaticResetTimerRef.current !== null) {
+      window.clearTimeout(programmaticResetTimerRef.current);
+    }
+    container.scrollTo({
+      left: Math.max(0, container.scrollLeft + delta),
+      behavior,
+    });
+    programmaticResetTimerRef.current = window.setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+      programmaticResetTimerRef.current = null;
+    }, behavior === 'auto' ? 120 : 500);
+  };
+
   const loadSegmentEntry = async (wylie: string) => {
+    const reqId = ++entryRequestIdRef.current;
     setLoadingEntry(true);
     setEntryError(null);
     try {
       const resp = await apiFetch(`/api/entry?wylie=${encodeURIComponent(wylie)}`);
+      if (reqId !== entryRequestIdRef.current) return;
       if (!resp.ok) {
         const data = await resp.json().catch(() => ({}));
+        if (reqId !== entryRequestIdRef.current) return;
         setEntry(null);
         setEntryError(data.error || 'Term not found in selected lexicons.');
       } else {
         const data: EntryDetail = await resp.json();
+        if (reqId !== entryRequestIdRef.current) return;
         setEntry(data);
       }
     } catch {
+      if (reqId !== entryRequestIdRef.current) return;
       setEntryError('Could not load dictionary entry.');
     } finally {
-      setLoadingEntry(false);
+      if (reqId === entryRequestIdRef.current) {
+        setLoadingEntry(false);
+      }
     }
   };
+
+  const selectLeftAlignedSegment = () => {
+    if (!isMobileBreakdown() || isProgrammaticScrollRef.current) return;
+    const currentAnalysis = analysisRef.current;
+    const container = breakdownScrollRef.current;
+    if (!currentAnalysis || !container) return;
+
+    const scrollPadLeft = parseFloat(window.getComputedStyle(container).scrollPaddingLeft) || 0;
+    const anchorX = container.getBoundingClientRect().left + scrollPadLeft;
+
+    let bestIdx: number | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    currentAnalysis.segments.forEach((seg, idx) => {
+      if (seg.isPunctuation) return;
+      const btn = segmentBtnRefs.current.get(idx);
+      if (!btn) return;
+      const dist = Math.abs(btn.getBoundingClientRect().left - anchorX);
+      if (dist < bestDist - 0.5) {
+        bestDist = dist;
+        bestIdx = idx;
+      }
+    });
+
+    if (bestIdx !== null && bestIdx !== selectedSegmentIdxRef.current) {
+      const targetSeg = currentAnalysis.segments[bestIdx];
+      if (!targetSeg || targetSeg.isPunctuation) return;
+      setSelectedSegment(targetSeg);
+      setSelectedSegmentIdx(bestIdx);
+      void loadSegmentEntry(targetSeg.wylie);
+    }
+  };
+
+  const handleBreakdownScroll = () => {
+    if (!isMobileBreakdown() || isProgrammaticScrollRef.current) return;
+    if (scrollSettleTimerRef.current !== null) {
+      window.clearTimeout(scrollSettleTimerRef.current);
+    }
+    scrollSettleTimerRef.current = window.setTimeout(() => {
+      scrollSettleTimerRef.current = null;
+      selectLeftAlignedSegment();
+    }, 120);
+  };
+
+  useEffect(() => {
+    const container = breakdownScrollRef.current;
+    if (!container) return;
+    const onScrollEnd = () => {
+      if (scrollSettleTimerRef.current !== null) {
+        window.clearTimeout(scrollSettleTimerRef.current);
+        scrollSettleTimerRef.current = null;
+      }
+      if (isProgrammaticScrollRef.current) {
+        clearProgrammaticScrollGuard();
+        return;
+      }
+      selectLeftAlignedSegment();
+    };
+    container.addEventListener('scrollend', onScrollEnd);
+    return () => {
+      container.removeEventListener('scrollend', onScrollEnd);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysis]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollSettleTimerRef.current !== null) {
+        window.clearTimeout(scrollSettleTimerRef.current);
+      }
+      if (programmaticResetTimerRef.current !== null) {
+        window.clearTimeout(programmaticResetTimerRef.current);
+      }
+    };
+  }, []);
 
   const runAnalysis = async (
     rawText: string,
@@ -314,6 +443,7 @@ export function PhraseReaderView({
     setAnalyzing(true);
     setAnalyzeError(null);
     setSelectedSegment(null);
+    setSelectedSegmentIdx(null);
     setEntry(null);
     setEntryError(null);
     try {
@@ -329,9 +459,19 @@ export function PhraseReaderView({
       }
       const data: AnalyzeResponse = await resp.json();
       setAnalysis(data);
-      const firstMatch = data.segments.find((s) => s.found);
+      const firstMatchIdx = data.segments.findIndex((s) => !s.isPunctuation && s.found);
+      const firstMatch = firstMatchIdx >= 0 ? data.segments[firstMatchIdx] : undefined;
+      window.requestAnimationFrame(() => {
+        if (breakdownScrollRef.current) {
+          breakdownScrollRef.current.scrollLeft = 0;
+        }
+        if (firstMatchIdx > 0) {
+          scrollSegmentToLeft(firstMatchIdx, 'auto');
+        }
+      });
       if (firstMatch) {
         setSelectedSegment(firstMatch);
+        setSelectedSegmentIdx(firstMatchIdx);
         await loadSegmentEntry(firstMatch.wylie);
       }
     } catch {
@@ -406,9 +546,17 @@ export function PhraseReaderView({
     }
   };
 
-  const handleSegmentClick = (seg: AnalysisSegment) => {
+  const handleSegmentClick = (seg: AnalysisSegment, idx?: number) => {
     if (seg.isPunctuation) return;
+    const resolvedIdx =
+      idx ??
+      analysis?.segments.findIndex((s) => !s.isPunctuation && s === seg) ??
+      -1;
     setSelectedSegment(seg);
+    setSelectedSegmentIdx(resolvedIdx >= 0 ? resolvedIdx : null);
+    if (resolvedIdx >= 0) {
+      scrollSegmentToLeft(resolvedIdx, 'smooth');
+    }
     void loadSegmentEntry(seg.wylie);
   };
 
@@ -417,7 +565,8 @@ export function PhraseReaderView({
       void loadSegmentEntry(target);
       return;
     }
-    handleSegmentClick(target);
+    const idx = analysis?.segments.findIndex((s) => !s.isPunctuation && s === target) ?? -1;
+    handleSegmentClick(target, idx >= 0 ? idx : undefined);
   };
 
   const segmentLookup = useMemo(() => {
@@ -575,6 +724,7 @@ export function PhraseReaderView({
                 setInput('');
                 setAnalysis(null);
                 setSelectedSegment(null);
+                setSelectedSegmentIdx(null);
                 setEntry(null);
                 setAnalyzeError(null);
                 setExplainResult(null);
@@ -723,26 +873,43 @@ export function PhraseReaderView({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-stretch gap-2.5">
+            <div
+              ref={breakdownScrollRef}
+              onScroll={handleBreakdownScroll}
+              onTouchStart={clearProgrammaticScrollGuard}
+              onPointerDown={clearProgrammaticScrollGuard}
+              onWheel={clearProgrammaticScrollGuard}
+              className="flex flex-nowrap sm:flex-wrap items-stretch gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory sm:snap-none -mx-6 px-6 scroll-pl-6 sm:mx-0 sm:px-0 sm:scroll-pl-0 pb-1 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
               {analysis.segments.map((seg, idx) => {
                 if (seg.isPunctuation) {
                   return (
                     <span
                       key={idx}
-                      className="flex items-center px-1 font-tibetan text-2xl text-[#6E655D] dark:text-[#A8A095]"
+                      className="flex shrink-0 items-center px-1 font-tibetan text-2xl text-[#6E655D] dark:text-[#A8A095]"
                     >
                       {seg.tibetan}
                     </span>
                   );
                 }
                 const isSelected =
-                  selectedSegment?.wylie === seg.wylie && selectedSegment?.text === seg.text;
+                  selectedSegmentIdx !== null
+                    ? selectedSegmentIdx === idx
+                    : selectedSegment?.wylie === seg.wylie && selectedSegment?.text === seg.text;
                 return (
                   <button
                     key={idx}
+                    ref={(el) => {
+                      if (el) {
+                        segmentBtnRefs.current.set(idx, el);
+                      } else {
+                        segmentBtnRefs.current.delete(idx);
+                      }
+                    }}
                     type="button"
-                    onClick={() => handleSegmentClick(seg)}
-                    className={`text-left px-3.5 py-2.5 rounded border transition-colors min-w-[96px] max-w-[260px] cursor-pointer ${
+                    data-seg-idx={idx}
+                    onClick={() => handleSegmentClick(seg, idx)}
+                    className={`shrink-0 sm:shrink snap-start sm:snap-align-none text-left px-3.5 py-2.5 rounded border transition-colors min-w-[96px] max-w-[260px] cursor-pointer ${
                       isSelected
                         ? 'border-[#8B261D] dark:border-[#D97062] bg-[#8B261D]/6 dark:bg-[#D97062]/12'
                         : seg.found
@@ -784,6 +951,7 @@ export function PhraseReaderView({
                   </button>
                 );
               })}
+              <div aria-hidden="true" className="shrink-0 w-[calc(100%-120px)] sm:hidden" />
             </div>
           </section>
 

@@ -126,6 +126,7 @@ export interface AnalyzeResponse {
   normalizedWylie: string;
   fullTibetan: string;
   isTibetanInput: boolean;
+  exactMatch?: AnalysisSegment | null;
   segments: AnalysisSegment[];
 }
 

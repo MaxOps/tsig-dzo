@@ -459,20 +459,29 @@ export function PhraseReaderView({
       }
       const data: AnalyzeResponse = await resp.json();
       setAnalysis(data);
+      const resultWordCount = data.segments.filter((s) => !s.isPunctuation).length;
       const firstMatchIdx = data.segments.findIndex((s) => !s.isPunctuation && s.found);
       const firstMatch = firstMatchIdx >= 0 ? data.segments[firstMatchIdx] : undefined;
       window.requestAnimationFrame(() => {
         if (breakdownScrollRef.current) {
           breakdownScrollRef.current.scrollLeft = 0;
         }
-        if (firstMatchIdx > 0) {
+        if (!(data.exactMatch && resultWordCount > 1) && firstMatchIdx > 0) {
           scrollSegmentToLeft(firstMatchIdx, 'auto');
         }
       });
-      if (firstMatch) {
+      if (data.exactMatch && resultWordCount > 1) {
+        setSelectedSegment(data.exactMatch);
+        setSelectedSegmentIdx(-1);
+        await loadSegmentEntry(data.exactMatch.wylie);
+      } else if (firstMatch) {
         setSelectedSegment(firstMatch);
         setSelectedSegmentIdx(firstMatchIdx);
         await loadSegmentEntry(firstMatch.wylie);
+      } else if (data.exactMatch) {
+        setSelectedSegment(data.exactMatch);
+        setSelectedSegmentIdx(-1);
+        await loadSegmentEntry(data.exactMatch.wylie);
       }
     } catch {
       setAnalyzeError('Could not connect to the dictionary server.');
@@ -868,11 +877,81 @@ export function PhraseReaderView({
       {analysis && (
         <div className="space-y-8">
           <section className="pb-7 border-b border-stone-200 dark:border-stone-800">
+            {analysis.exactMatch && wordCount > 1 && (
+              <div className="mb-6">
+                <div className="flex flex-wrap items-baseline justify-between gap-3 mb-3">
+                  <h2 className="text-xs font-medium tracking-wide text-[#8B261D] dark:text-[#E28376]">
+                    Exact phrase match
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const match = analysis.exactMatch!;
+                    setSelectedSegment(match);
+                    setSelectedSegmentIdx(-1);
+                    void loadSegmentEntry(match.wylie);
+                  }}
+                  className={`w-full sm:w-auto sm:min-w-[240px] sm:max-w-xl text-left px-3.5 py-2.5 rounded border transition-colors cursor-pointer ${
+                    selectedSegmentIdx === -1
+                      ? 'border-[#8B261D] dark:border-[#D97062] bg-[#8B261D]/6 dark:bg-[#D97062]/12'
+                      : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] hover:border-stone-400 dark:hover:border-stone-600'
+                  }`}
+                >
+                  <div className="flex items-baseline gap-x-2">
+                    {scriptDisplay !== 'wylie' && analysis.exactMatch.tibetan && (
+                      <div className="font-tibetan text-base leading-snug text-[#1C1917] dark:text-[#F2EFE9]">
+                        {analysis.exactMatch.tibetan}
+                      </div>
+                    )}
+                    {scriptDisplay !== 'wylie' &&
+                      analysis.exactMatch.tibetan &&
+                      scriptDisplay !== 'tibetan' && (
+                        <span aria-hidden="true" className="text-stone-400 dark:text-stone-500">
+                          ·
+                        </span>
+                      )}
+                    {scriptDisplay !== 'tibetan' && (
+                      <div className="text-xs font-medium text-stone-400 dark:text-stone-500">
+                        {analysis.exactMatch.wylie}
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className={
+                      !analysis.exactMatch.ryPreview &&
+                      !analysis.exactMatch.iwPreview &&
+                      !analysis.exactMatch.e84Preview &&
+                      analysis.exactMatch.tcmPreview
+                        ? 'font-tibetan text-[13px] leading-[1.6] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2'
+                        : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
+                    }
+                  >
+                    {analysis.exactMatch.ryPreview ||
+                      analysis.exactMatch.iwPreview ||
+                      analysis.exactMatch.e84Preview ||
+                      analysis.exactMatch.tcmPreview}
+                  </div>
+                  <div className="text-[10.5px] text-[#8B261D] dark:text-[#E28376] mt-1">
+                    {formatCompactSource(
+                      analysis.exactMatch.inRy,
+                      analysis.exactMatch.inIw,
+                      analysis.exactMatch.in84000,
+                      analysis.exactMatch.inTcm
+                    )}
+                  </div>
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-baseline justify-between gap-3 mb-4">
               <h2 className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
                 Word-by-word breakdown
               </h2>
               <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
+                {analysis.exactMatch && wordCount === 1
+                  ? 'Exact match · '
+                  : ''}
                 {matchedCount} of {wordCount} segments matched
               </span>
             </div>

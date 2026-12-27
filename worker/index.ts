@@ -456,6 +456,7 @@ async function handleAnalyze(
   normalizedWylie: string;
   fullTibetan: string;
   isTibetanInput: boolean;
+  exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
 }> {
   const isTibetanInput = TIBETAN_REGEX.test(inputText);
@@ -465,12 +466,22 @@ async function handleAnalyze(
 
   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
 
-  // Collect every 1..7 syllable candidate across all clauses for ONE batched D1 lookup
+  // Collect exact phrase, full clauses (>7 syllables), and every 1..7 syllable candidate for ONE batched D1 lookup
   const allCandidates = new Set<string>();
+  const fullNoShad = fullWylie.replace(/^[\s/]+|[\s/]+$/g, '').replace(/\s+/g, ' ').trim();
+  const fullStripped = fullWylie.replace(/[/;,.:!?()[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const exactCandidates = Array.from(new Set([fullNoShad, fullStripped].filter(Boolean)));
+  for (const cand of exactCandidates) {
+    allCandidates.add(cand.toLowerCase());
+  }
+
   for (const part of clauseParts) {
     const trimmed = part?.trim();
     if (!trimmed || /^(\/\/|\/|[;,.:!?()[\]]+)$/.test(trimmed)) continue;
     const syllables = trimmed.split(/\s+/).filter(Boolean);
+    if (syllables.length > 7) {
+      allCandidates.add(syllables.join(' ').toLowerCase());
+    }
     for (let i = 0; i < syllables.length; i++) {
       const maxLen = Math.min(7, syllables.length - i);
       for (let len = maxLen; len >= 1; len--) {
@@ -480,6 +491,39 @@ async function handleAnalyze(
   }
 
   const foundMap = await fetchByWylieLowerBatch(db, Array.from(allCandidates));
+
+  const toMatchedSegment = (matchedRow: DbEntrySummary, wylieText: string): AnalysisSegment => {
+    const showRy = sources.has('ry') && matchedRow.in_ry === 1;
+    const showIw = sources.has('iw') && matchedRow.in_iw === 1;
+    const show84 = sources.has('84000') && matchedRow.in_84000 === 1;
+    const showTcm = sources.has('tcm') && matchedRow.in_tcm === 1;
+    return {
+      text: wylieText,
+      wylie: matchedRow.wylie,
+      tibetan: matchedRow.tibetan,
+      isPunctuation: false,
+      found: true,
+      inRy: showRy,
+      inIw: showIw,
+      in84000: show84,
+      inTcm: showTcm,
+      inAll: matchedRow.in_all === 1,
+      ryPreview: showRy ? matchedRow.preview_ry : '',
+      iwPreview: showIw ? matchedRow.preview_iw : '',
+      e84Preview: show84 ? matchedRow.preview_84000 : '',
+      tcmPreview: showTcm ? matchedRow.preview_tcm : '',
+    };
+  };
+
+  let exactMatch: AnalysisSegment | null = null;
+  for (const cand of exactCandidates) {
+    const row = foundMap.get(cand.toLowerCase());
+    if (row && rowInSources(row, sources)) {
+      exactMatch = toMatchedSegment(row, cand);
+      break;
+    }
+  }
+
   const segments: AnalysisSegment[] = [];
 
   for (const part of clauseParts) {
@@ -507,6 +551,15 @@ async function handleAnalyze(
     }
 
     const syllables = trimmed.split(/\s+/).filter(Boolean);
+    if (syllables.length > 7) {
+      const fullClause = syllables.join(' ');
+      const fullClauseRow = foundMap.get(fullClause.toLowerCase());
+      if (fullClauseRow && rowInSources(fullClauseRow, sources)) {
+        segments.push(toMatchedSegment(fullClauseRow, fullClause));
+        continue;
+      }
+    }
+
     let idx = 0;
     while (idx < syllables.length) {
       let matchedRow: DbEntrySummary | null = null;
@@ -525,26 +578,7 @@ async function handleAnalyze(
 
       if (matchedRow) {
         const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
-        const showRy = sources.has('ry') && matchedRow.in_ry === 1;
-        const showIw = sources.has('iw') && matchedRow.in_iw === 1;
-        const show84 = sources.has('84000') && matchedRow.in_84000 === 1;
-        const showTcm = sources.has('tcm') && matchedRow.in_tcm === 1;
-        segments.push({
-          text: wylieText,
-          wylie: matchedRow.wylie,
-          tibetan: matchedRow.tibetan,
-          isPunctuation: false,
-          found: true,
-          inRy: showRy,
-          inIw: showIw,
-          in84000: show84,
-          inTcm: showTcm,
-          inAll: matchedRow.in_all === 1,
-          ryPreview: showRy ? matchedRow.preview_ry : '',
-          iwPreview: showIw ? matchedRow.preview_iw : '',
-          e84Preview: show84 ? matchedRow.preview_84000 : '',
-          tcmPreview: showTcm ? matchedRow.preview_tcm : '',
-        });
+        segments.push(toMatchedSegment(matchedRow, wylieText));
         idx += matchedLen;
       } else {
         const single = syllables[idx];
@@ -574,6 +608,7 @@ async function handleAnalyze(
     normalizedWylie: fullWylie,
     fullTibetan: isTibetanInput ? inputText : toTibetan(fullWylie),
     isTibetanInput,
+    exactMatch,
     segments,
   };
 }
@@ -846,6 +881,7 @@ export default {
             normalizedWylie: '',
             fullTibetan: '',
             isTibetanInput: false,
+            exactMatch: null,
             segments: [],
           });
         }

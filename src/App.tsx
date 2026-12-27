@@ -757,7 +757,7 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'reader' && (
+        <div className={activeView === 'reader' ? '' : 'hidden'}>
           <PhraseReaderView
             scriptDisplay={scriptDisplay}
             bookmarkedSet={bookmarkedSet}
@@ -768,7 +768,7 @@ export default function App() {
             onToggleBookmark={handleToggleBookmark}
             onToggleSaveExplanation={handleToggleSaveExplanation}
           />
-        )}
+        </div>
 
         {activeView === 'browse' && (
           <BrowseView

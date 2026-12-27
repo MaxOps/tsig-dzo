@@ -866,12 +866,49 @@ function analyzePhrase(
   normalizedWylie: string;
   fullTibetan: string;
   isTibetanInput: boolean;
+  exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
 } {
   const isTibetanInput = TIBETAN_REGEX.test(inputText);
   const fullWylie = isTibetanInput
     ? ewts.to_ewts(inputText).replace(/\u0F0B/g, ' ').replace(/\s+/g, ' ').trim()
     : inputText.trim().replace(/\s+/g, ' ');
+
+  const toMatchedSegment = (matchedRec: LexiconRecord, wylieText: string): AnalysisSegment => {
+    const showRy = sources.has('ry') && matchedRec.inRy;
+    const showIw = sources.has('iw') && matchedRec.inIw;
+    const show84 = sources.has('84000') && matchedRec.in84000;
+    const showTcm = sources.has('tcm') && matchedRec.inTcm;
+    const e84Primary = matchedRec.e84Dict[0] ?? matchedRec.e84Defs[0] ?? matchedRec.e84Skt[0] ?? '';
+    return {
+      text: wylieText,
+      wylie: matchedRec.wylie,
+      tibetan: toTibetan(matchedRec.wylie),
+      isPunctuation: false,
+      found: true,
+      inRy: showRy,
+      inIw: showIw,
+      in84000: show84,
+      inTcm: showTcm,
+      inAll: matchedRec.inAll,
+      ryPreview: showRy && matchedRec.ry[0] ? truncatePreview(matchedRec.ry[0], 95) : '',
+      iwPreview: showIw && matchedRec.iw[0] ? truncatePreview(matchedRec.iw[0], 95) : '',
+      e84Preview: show84 && e84Primary ? truncatePreview(e84Primary, 95) : '',
+      tcmPreview: showTcm && matchedRec.tcm[0] ? truncatePreview(matchedRec.tcm[0], 95, true) : '',
+    };
+  };
+
+  let exactMatch: AnalysisSegment | null = null;
+  const fullNoShad = fullWylie.replace(/^[\s/]+|[\s/]+$/g, '').replace(/\s+/g, ' ').trim();
+  const fullStripped = fullWylie.replace(/[/;,.:!?()[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const exactCandidates = Array.from(new Set([fullNoShad, fullStripped].filter(Boolean)));
+  for (const candidate of exactCandidates) {
+    const rec = findRecordByWylie(candidate);
+    if (rec && recordInSources(rec, sources)) {
+      exactMatch = toMatchedSegment(rec, candidate);
+      break;
+    }
+  }
 
   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
   const segments: AnalysisSegment[] = [];
@@ -901,6 +938,15 @@ function analyzePhrase(
     }
 
     const syllables = trimmedPart.split(/\s+/).filter(Boolean);
+    if (syllables.length > 7) {
+      const fullClause = syllables.join(' ');
+      const fullClauseRec = findRecordByWylie(fullClause);
+      if (fullClauseRec && recordInSources(fullClauseRec, sources)) {
+        segments.push(toMatchedSegment(fullClauseRec, fullClause));
+        continue;
+      }
+    }
+
     let idx = 0;
     while (idx < syllables.length) {
       let matchedRec: LexiconRecord | null = null;
@@ -919,27 +965,7 @@ function analyzePhrase(
 
       if (matchedRec) {
         const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
-        const showRy = sources.has('ry') && matchedRec.inRy;
-        const showIw = sources.has('iw') && matchedRec.inIw;
-        const show84 = sources.has('84000') && matchedRec.in84000;
-        const showTcm = sources.has('tcm') && matchedRec.inTcm;
-        const e84Primary = matchedRec.e84Dict[0] ?? matchedRec.e84Defs[0] ?? matchedRec.e84Skt[0] ?? '';
-        segments.push({
-          text: wylieText,
-          wylie: matchedRec.wylie,
-          tibetan: toTibetan(matchedRec.wylie),
-          isPunctuation: false,
-          found: true,
-          inRy: showRy,
-          inIw: showIw,
-          in84000: show84,
-          inTcm: showTcm,
-          inAll: matchedRec.inAll,
-          ryPreview: showRy && matchedRec.ry[0] ? truncatePreview(matchedRec.ry[0], 95) : '',
-          iwPreview: showIw && matchedRec.iw[0] ? truncatePreview(matchedRec.iw[0], 95) : '',
-          e84Preview: show84 && e84Primary ? truncatePreview(e84Primary, 95) : '',
-          tcmPreview: showTcm && matchedRec.tcm[0] ? truncatePreview(matchedRec.tcm[0], 95, true) : '',
-        });
+        segments.push(toMatchedSegment(matchedRec, wylieText));
         idx += matchedLen;
       } else {
         const single = syllables[idx];
@@ -969,6 +995,7 @@ function analyzePhrase(
     normalizedWylie: fullWylie,
     fullTibetan: isTibetanInput ? inputText : toTibetan(fullWylie),
     isTibetanInput,
+    exactMatch,
     segments,
   };
 }
@@ -1214,6 +1241,7 @@ async function startServer() {
         normalizedWylie: '',
         fullTibetan: '',
         isTibetanInput: false,
+        exactMatch: null,
         segments: [],
       });
       return;

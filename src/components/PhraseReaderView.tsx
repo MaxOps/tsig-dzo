@@ -740,14 +740,18 @@ export function PhraseReaderView({
               type="button"
               disabled={explaining || !input.trim()}
               onClick={() => void runExplain(input)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[#8B261D]/45 dark:border-[#D97062]/50 text-[#8B261D] dark:text-[#E28376] rounded hover:bg-[#8B261D]/8 dark:hover:bg-[#D97062]/12 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={explaining ? 'Explaining' : 'English Explained'}
+              title="English Explained"
+              className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3.5 sm:py-2 text-xs font-medium border border-[#8B261D]/45 dark:border-[#D97062]/50 text-[#8B261D] dark:text-[#E28376] rounded hover:bg-[#8B261D]/8 dark:hover:bg-[#D97062]/12 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {explaining ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <BookOpenText className="w-3.5 h-3.5" />
               )}
-              <span>{explaining ? 'Explaining…' : 'English Explained'}</span>
+              <span className="hidden sm:inline">
+                {explaining ? 'Explaining…' : 'English Explained'}
+              </span>
             </button>
             <button
               type="submit"

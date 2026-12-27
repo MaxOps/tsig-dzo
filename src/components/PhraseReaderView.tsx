@@ -19,6 +19,7 @@ import type {
 } from '../types';
 import {formatCompactSource} from '../lib/textParser';
 import {apiFetch} from '../lib/api';
+import {loadRecentPhrases, saveRecentPhrases} from '../lib/storage';
 import {EntryCanvas} from './EntryCanvas';
 
 type LexiconId = 'ry' | 'iw' | '84000' | 'tcm';
@@ -244,6 +245,7 @@ export function PhraseReaderView({
   const [explainResult, setExplainResult] = useState<ExplainResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
+  const [recentPhrases, setRecentPhrases] = useState<string[]>(() => loadRecentPhrases());
   const explainRequestIdRef = useRef(0);
   const entryRequestIdRef = useRef(0);
   const breakdownScrollRef = useRef<HTMLDivElement | null>(null);
@@ -255,6 +257,16 @@ export function PhraseReaderView({
   const selectedSegmentIdxRef = useRef<number | null>(null);
   analysisRef.current = analysis;
   selectedSegmentIdxRef.current = selectedSegmentIdx;
+
+  useEffect(() => {
+    saveRecentPhrases(recentPhrases);
+  }, [recentPhrases]);
+
+  const recordRecentPhrase = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
+    setRecentPhrases((prev) => [trimmed, ...prev.filter((p) => p !== trimmed)].slice(0, 12));
+  };
 
   const currentExplainKey = explainResult ? explainResult.tibetan || explainResult.wylie : '';
   const isExplainSaved = Boolean(currentExplainKey && savedExplanationIds.has(currentExplainKey));
@@ -459,6 +471,7 @@ export function PhraseReaderView({
       }
       const data: AnalyzeResponse = await resp.json();
       setAnalysis(data);
+      recordRecentPhrase(trimmed);
       const resultWordCount = data.segments.filter((s) => !s.isPunctuation).length;
       const firstMatchIdx = data.segments.findIndex((s) => !s.isPunctuation && s.found);
       const firstMatch = firstMatchIdx >= 0 ? data.segments[firstMatchIdx] : undefined;
@@ -520,6 +533,7 @@ export function PhraseReaderView({
         return;
       }
       setExplainResult(data as ExplainResponse);
+      recordRecentPhrase(trimmed);
     } catch {
       if (reqId !== explainRequestIdRef.current) return;
       setExplainResult(null);
@@ -639,14 +653,7 @@ export function PhraseReaderView({
         }}
         className="mb-8"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <label
-            htmlFor="phrase-input"
-            className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095]"
-          >
-            Tibetan Unicode or Wylie passage
-          </label>
-
+        <div className="flex flex-wrap items-center justify-start gap-3 mb-3">
           {/* Lexicon Scope Chips */}
           <div
             role="group"
@@ -702,49 +709,54 @@ export function PhraseReaderView({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           rows={3}
+          aria-label="Tibetan Unicode or Wylie passage"
           placeholder="Paste Tibetan script (e.g. སེམས་ཀྱི་རང་བཞིན་འོད་གསལ་བ།) or Wylie..."
           className="w-full resize-y bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md px-3.5 py-2.5 text-[17px] font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-            <span className="text-[#6E655D] dark:text-[#A8A095]">Examples:</span>
-            {EXAMPLE_PASSAGES.map((ex) => (
+          {!input.trim() && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <span className="text-[#6E655D] dark:text-[#A8A095]">Examples:</span>
+              {EXAMPLE_PASSAGES.map((ex) => (
+                <button
+                  key={ex.label}
+                  type="button"
+                  onClick={() => {
+                    const chosen = scriptDisplay === 'wylie' ? ex.wylie : ex.tibetan;
+                    setInput(chosen);
+                    void runAnalysis(chosen);
+                  }}
+                  className="text-[#44403C] dark:text-[#C8C0B4] hover:text-[#8B261D] dark:hover:text-[#E28376] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 transition-colors cursor-pointer"
+                >
+                  {ex.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+            {input.trim() && (
               <button
-                key={ex.label}
                 type="button"
                 onClick={() => {
-                  const chosen = scriptDisplay === 'wylie' ? ex.wylie : ex.tibetan;
-                  setInput(chosen);
-                  void runAnalysis(chosen);
+                  explainRequestIdRef.current++;
+                  setInput('');
+                  setAnalysis(null);
+                  setSelectedSegment(null);
+                  setSelectedSegmentIdx(null);
+                  setEntry(null);
+                  setAnalyzeError(null);
+                  setExplainResult(null);
+                  setExplainError(null);
+                  setExplaining(false);
                 }}
-                className="text-[#44403C] dark:text-[#C8C0B4] hover:text-[#8B261D] dark:hover:text-[#E28376] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors cursor-pointer"
               >
-                {ex.label}
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clear</span>
               </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                explainRequestIdRef.current++;
-                setInput('');
-                setAnalysis(null);
-                setSelectedSegment(null);
-                setSelectedSegmentIdx(null);
-                setEntry(null);
-                setAnalyzeError(null);
-                setExplainResult(null);
-                setExplainError(null);
-                setExplaining(false);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Clear</span>
-            </button>
+            )}
             <button
               type="button"
               disabled={explaining || !input.trim()}
@@ -776,6 +788,48 @@ export function PhraseReaderView({
           <p className="mt-3 text-xs text-[#8B261D] dark:text-[#E28376]">{analyzeError}</p>
         )}
       </form>
+
+      {/* Recent Phrase Searches (shown when field is empty) */}
+      {!input.trim() && recentPhrases.length > 0 && (
+        <section
+          aria-label="Recent searches"
+          className="mb-8"
+        >
+          <div className="flex items-baseline justify-between gap-4 pb-2.5 border-b border-stone-200 dark:border-stone-800">
+            <h2 className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
+              Recent searches
+            </h2>
+            <button
+              type="button"
+              onClick={() => setRecentPhrases([])}
+              className="text-xs text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors cursor-pointer"
+            >
+              Clear history
+            </button>
+          </div>
+          <ul className="divide-y divide-stone-200/75 dark:divide-stone-800/80">
+            {recentPhrases.map((phrase) => {
+              const hasTibetan = /[\u0F00-\u0FFF]/.test(phrase);
+              return (
+                <li key={phrase}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInput(phrase);
+                      void runAnalysis(phrase);
+                    }}
+                    className={`w-full py-2.5 px-2 -mx-2 rounded text-left text-[#44403C] dark:text-[#D6CFC5] hover:text-[#8B261D] dark:hover:text-[#E28376] hover:bg-stone-100/70 dark:hover:bg-stone-800/40 transition-colors cursor-pointer ${
+                      hasTibetan ? 'font-tibetan text-[17px] leading-relaxed' : 'text-sm'
+                    }`}
+                  >
+                    {phrase}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* English Explained Panel (Dharmamitra) */}
       {(explaining || explainError || explainResult) && (

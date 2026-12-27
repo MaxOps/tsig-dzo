@@ -3,6 +3,7 @@ import type {SavedBookmark, SavedExplanation} from '../types';
 const BOOKMARKS_KEY = 'tsig_dzod_bookmarks_v1';
 const EXPLANATIONS_KEY = 'tsig_dzod_explanations_v1';
 const HISTORY_KEY = 'tsig_dzod_history_v1';
+const PHRASES_HISTORY_KEY = 'tsig_dzod_phrases_history_v1';
 const THEME_KEY = 'tsig_dzod_theme_v1';
 
 export function loadBookmarks(): SavedBookmark[] {
@@ -57,6 +58,27 @@ export function loadRecentTerms(): string[] {
 export function saveRecentTerms(terms: string[]): void {
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(terms.slice(0, 16)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadRecentPhrases(): string[] {
+  try {
+    const raw = localStorage.getItem(PHRASES_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).slice(0, 12)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentPhrases(phrases: string[]): void {
+  try {
+    localStorage.setItem(PHRASES_HISTORY_KEY, JSON.stringify(phrases.slice(0, 12)));
   } catch {
     // Ignore storage quota errors
   }

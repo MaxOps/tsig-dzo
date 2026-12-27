@@ -957,8 +957,8 @@ export function PhraseReaderView({
 
           {/* Selected Segment Monograph */}
           {selectedSegment && (
-            <section className="border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] rounded-md">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-6 lg:px-10 py-3 border-b border-stone-200 dark:border-stone-800 text-xs text-[#6E655D] dark:text-[#A8A095]">
+            <section className="lg:border lg:border-stone-200 lg:dark:border-stone-800 lg:bg-white lg:dark:bg-[#1B1815] lg:rounded-md">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-0 lg:px-10 pb-3 lg:py-3 border-b border-stone-200 dark:border-stone-800 text-xs text-[#6E655D] dark:text-[#A8A095]">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span>Selected segment: {selectedSegment.wylie}</span>
                   {scopedEntry && !scopedEntryMissing && !loadingEntry && !entryError && (

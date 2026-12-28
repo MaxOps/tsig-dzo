@@ -12,6 +12,7 @@ import {
   segmentClauseDP,
   type DpMatchInfo,
 } from './src/lib/tibetanAnalysis.ts';
+import {applyTibetanGrammarRules} from './src/lib/tibetanGrammar.ts';
 import {
   buildVerbinatorStemIndex,
   formatVerbinatorPreview,
@@ -1315,6 +1316,7 @@ function analyzePhrase(
     }
   }
 
+  applyTibetanGrammarRules(segments);
   annotateClauseSyntax(segments);
 
   return {

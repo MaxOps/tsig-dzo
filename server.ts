@@ -1,4 +1,5 @@
-import express from 'express';
+import express, {type NextFunction, type Request, type Response} from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
@@ -15,6 +16,8 @@ const E84_DEFS_FILE = path.join(DATA_DIR, '44-84000Definitions');
 const E84_SYN_FILE = path.join(DATA_DIR, '45-84000Synonyms');
 const E84_SKT_FILE = path.join(DATA_DIR, '46-84000Skt');
 const TCM_FILE = path.join(DATA_DIR, '25-tshig-mdzod-chen-mo-Tib');
+const CUSTOM_DM_FILE = path.join(DATA_DIR, 'custom-dharmamitra.json');
+const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
 
 const GITHUB_RAW_BASE =
   'https://raw.githubusercontent.com/christiansteinert/tibetan-dictionary/master/_input/dictionaries/public';
@@ -28,8 +31,19 @@ const E84_SKT_SOURCE_URL = `${GITHUB_RAW_BASE}/46-84000Skt`;
 const TCM_SOURCE_URL = `${GITHUB_RAW_BASE}/25-tshig-mdzod-chen-mo-Tib`;
 
 type DictKey = 'ry' | 'iw' | 'e84Dict' | 'e84Defs' | 'e84Syn' | 'e84Skt' | 'tcm';
-type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'shared';
+type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'dm' | 'shared';
 type SearchMode = 'auto' | 'wylie' | 'english';
+
+interface CustomDmEntry {
+  wylie: string;
+  wylieLower: string;
+  tibetan: string;
+  letter: string;
+  syllableCount: number;
+  definition: string;
+  preview: string;
+  createdAt: string;
+}
 
 interface LexiconRecord {
   wylie: string;
@@ -59,13 +73,15 @@ interface SearchHit {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inDm?: boolean;
   inAll: boolean;
   ryCount: number;
   iwCount: number;
   e84Count: number;
   tcmCount: number;
+  dmCount?: number;
   preview: string;
-  previewSource: 'ry' | 'iw' | '84000' | 'tcm';
+  previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
   matchType: 'exact' | 'prefix' | 'substring' | 'definition';
 }
 
@@ -79,11 +95,13 @@ interface AnalysisSegment {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inDm?: boolean;
   inAll: boolean;
   ryPreview: string;
   iwPreview: string;
   e84Preview: string;
   tcmPreview: string;
+  dmPreview?: string;
 }
 
 const ewts = new EwtsConverter();
@@ -154,6 +172,11 @@ function splitExplainSections(cleaned: string): {translation: string; explanatio
       .replace(/\n{3,}/g, '\n\n')
       .trim();
   }
+
+  translation = translation
+    .replace(/^(?:#{1,6}\s*)?\*{0,2}\s*translation\s*\*{0,2}\s*:\s*\*{0,2}\s*/i, '')
+    .replace(/^(?:#{1,6}\s*)?\*{0,2}\s*translation\s*\*{0,2}\s*\n+\s*/i, '')
+    .trim();
 
   return {translation, explanation};
 }
@@ -273,12 +296,87 @@ function truncatePreview(text: string, maxLen = 135, isTcm = false): string {
 }
 
 function matchesDictFilter(rec: LexiconRecord, dict: DictFilter): boolean {
+  if (dict === 'dm') return false;
   if (dict === 'ry') return rec.inRy;
   if (dict === 'iw') return rec.inIw;
   if (dict === '84000') return rec.in84000;
   if (dict === 'tcm') return rec.inTcm;
   if (dict === 'shared') return rec.inAll;
   return true;
+}
+
+const customDmEntries = new Map<string, CustomDmEntry>();
+
+function loadCustomDmEntries(): void {
+  customDmEntries.clear();
+  try {
+    if (!fs.existsSync(CUSTOM_DM_FILE)) return;
+    const raw = fs.readFileSync(CUSTOM_DM_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    for (const item of parsed) {
+      if (!item || typeof item.wylie !== 'string' || typeof item.definition !== 'string') continue;
+      const wylie = cleanWylieKey(item.wylie);
+      const definition = item.definition.trim();
+      if (!wylie || !definition) continue;
+      const wylieLower = wylie.toLowerCase();
+      customDmEntries.set(wylieLower, {
+        wylie,
+        wylieLower,
+        tibetan: typeof item.tibetan === 'string' && item.tibetan ? item.tibetan : toTibetan(wylie),
+        letter: getLetterBucket(wylieLower),
+        syllableCount: wylie.split(/\s+/).filter(Boolean).length || 1,
+        definition,
+        preview: truncatePreview(definition, 135),
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+      });
+    }
+  } catch (err) {
+    console.warn('Could not load custom Dharmamitra entries:', err);
+  }
+}
+
+function saveCustomDmEntries(): void {
+  fs.mkdirSync(path.dirname(CUSTOM_DM_FILE), {recursive: true});
+  const tmpFile = `${CUSTOM_DM_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(Array.from(customDmEntries.values()), null, 2), 'utf8');
+  fs.renameSync(tmpFile, CUSTOM_DM_FILE);
+}
+
+function findCustomDmEntry(rawWylie: string): CustomDmEntry | null {
+  const cleaned = cleanWylieKey(rawWylie);
+  if (!cleaned) return null;
+  const direct = customDmEntries.get(cleaned.toLowerCase());
+  if (direct) return direct;
+  const normalized = normalizeForLookup(cleaned);
+  if (normalized && normalized !== cleaned) {
+    return customDmEntries.get(normalized.toLowerCase()) ?? null;
+  }
+  return null;
+}
+
+function customDmToSearchHit(
+  entry: CustomDmEntry,
+  matchType: SearchHit['matchType']
+): SearchHit {
+  return {
+    wylie: entry.wylie,
+    tibetan: entry.tibetan,
+    inRy: false,
+    inIw: false,
+    in84000: false,
+    inTcm: false,
+    inDm: true,
+    inAll: false,
+    ryCount: 0,
+    iwCount: 0,
+    e84Count: 0,
+    tcmCount: 0,
+    dmCount: 1,
+    preview: entry.preview,
+    previewSource: 'dm',
+    matchType,
+  };
 }
 
 function extractCrossRefTerms(definitions: string[]): string[] {
@@ -678,8 +776,36 @@ function searchWylie(
 
   const combined: SearchHit[] = [];
   for (const r of exactHits) combined.push(toSearchHit(r, dict, 'exact'));
+  if (dict === 'all' || dict === 'dm') {
+    const dmExact = customDmEntries.get(queryLower);
+    if (dmExact && !seen.has(dmExact.wylie)) {
+      seen.add(dmExact.wylie);
+      combined.push(customDmToSearchHit(dmExact, 'exact'));
+    }
+  }
   for (const r of prefixHits) combined.push(toSearchHit(r, dict, 'prefix'));
+  if (dict === 'all' || dict === 'dm') {
+    const dmPrefix: CustomDmEntry[] = [];
+    for (const dm of customDmEntries.values()) {
+      if (seen.has(dm.wylie)) continue;
+      if (dm.wylieLower.startsWith(queryLower)) {
+        seen.add(dm.wylie);
+        dmPrefix.push(dm);
+      }
+    }
+    dmPrefix.sort((a, b) => a.wylieLower.localeCompare(b.wylieLower));
+    for (const dm of dmPrefix) combined.push(customDmToSearchHit(dm, 'prefix'));
+  }
   for (const r of subHits) combined.push(toSearchHit(r, dict, 'substring'));
+  if ((dict === 'all' || dict === 'dm') && queryLower.length >= 2) {
+    for (const dm of customDmEntries.values()) {
+      if (seen.has(dm.wylie)) continue;
+      if (dm.wylieLower.includes(queryLower)) {
+        seen.add(dm.wylie);
+        combined.push(customDmToSearchHit(dm, 'substring'));
+      }
+    }
+  }
 
   return {
     total: combined.length,
@@ -760,6 +886,32 @@ function searchEnglish(
   const sliced = scored
     .slice(offset, offset + limit)
     .map(({rec}) => toSearchHit(rec, dict, 'definition'));
+
+  if (dict === 'all' || dict === 'dm') {
+    const dmMatches: SearchHit[] = [];
+    for (const dm of customDmEntries.values()) {
+      if (dm.definition.toLowerCase().includes(queryLower) || dm.wylieLower.includes(queryLower)) {
+        dmMatches.push(customDmToSearchHit(dm, 'definition'));
+      }
+    }
+    if (dmMatches.length > 0 && dict === 'dm') {
+      return {
+        total: dmMatches.length,
+        results: dmMatches.slice(offset, offset + limit),
+      };
+    }
+    if (dmMatches.length > 0) {
+      const merged = [
+        ...sliced,
+        ...dmMatches.filter((h) => !sliced.some((s) => s.wylie === h.wylie)),
+      ];
+      return {
+        total: scored.length + dmMatches.length,
+        results: merged.slice(0, limit),
+      };
+    }
+  }
+
   return {
     total: scored.length,
     results: sliced,
@@ -830,13 +982,19 @@ function getComponentTerms(wylie: string): Array<{
   return components;
 }
 
-type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm';
+type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
 
 function parseActiveDicts(raw: string): Set<LexiconSource> {
   const result = new Set<LexiconSource>();
   for (const part of raw.toLowerCase().split(',')) {
     const trimmed = part.trim();
-    if (trimmed === 'ry' || trimmed === 'iw' || trimmed === '84000' || trimmed === 'tcm') {
+    if (
+      trimmed === 'ry' ||
+      trimmed === 'iw' ||
+      trimmed === '84000' ||
+      trimmed === 'tcm' ||
+      trimmed === 'dm'
+    ) {
       result.add(trimmed);
     }
   }
@@ -845,6 +1003,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
     result.add('iw');
     result.add('84000');
     result.add('tcm');
+    result.add('dm');
   }
   return result;
 }
@@ -860,7 +1019,7 @@ function recordInSources(rec: LexiconRecord, sources: Set<LexiconSource>): boole
 
 function analyzePhrase(
   inputText: string,
-  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm'])
+  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm', 'dm'])
 ): {
   original: string;
   normalizedWylie: string;
@@ -890,13 +1049,34 @@ function analyzePhrase(
       inIw: showIw,
       in84000: show84,
       inTcm: showTcm,
+      inDm: false,
       inAll: matchedRec.inAll,
       ryPreview: showRy && matchedRec.ry[0] ? truncatePreview(matchedRec.ry[0], 95) : '',
       iwPreview: showIw && matchedRec.iw[0] ? truncatePreview(matchedRec.iw[0], 95) : '',
       e84Preview: show84 && e84Primary ? truncatePreview(e84Primary, 95) : '',
       tcmPreview: showTcm && matchedRec.tcm[0] ? truncatePreview(matchedRec.tcm[0], 95, true) : '',
+      dmPreview: '',
     };
   };
+
+  const toDmMatchedSegment = (dm: CustomDmEntry, wylieText: string): AnalysisSegment => ({
+    text: wylieText,
+    wylie: dm.wylie,
+    tibetan: dm.tibetan,
+    isPunctuation: false,
+    found: true,
+    inRy: false,
+    inIw: false,
+    in84000: false,
+    inTcm: false,
+    inDm: true,
+    inAll: false,
+    ryPreview: '',
+    iwPreview: '',
+    e84Preview: '',
+    tcmPreview: '',
+    dmPreview: truncatePreview(dm.definition, 95),
+  });
 
   let exactMatch: AnalysisSegment | null = null;
   const fullNoShad = fullWylie.replace(/^[\s/]+|[\s/]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -907,6 +1087,13 @@ function analyzePhrase(
     if (rec && recordInSources(rec, sources)) {
       exactMatch = toMatchedSegment(rec, candidate);
       break;
+    }
+    if (sources.has('dm')) {
+      const dm = findCustomDmEntry(candidate);
+      if (dm) {
+        exactMatch = toDmMatchedSegment(dm, candidate);
+        break;
+      }
     }
   }
 
@@ -945,11 +1132,19 @@ function analyzePhrase(
         segments.push(toMatchedSegment(fullClauseRec, fullClause));
         continue;
       }
+      if (sources.has('dm')) {
+        const fullClauseDm = findCustomDmEntry(fullClause);
+        if (fullClauseDm) {
+          segments.push(toDmMatchedSegment(fullClauseDm, fullClause));
+          continue;
+        }
+      }
     }
 
     let idx = 0;
     while (idx < syllables.length) {
       let matchedRec: LexiconRecord | null = null;
+      let matchedDm: CustomDmEntry | null = null;
       let matchedLen = 0;
       const maxLookahead = Math.min(7, syllables.length - idx);
 
@@ -961,11 +1156,23 @@ function analyzePhrase(
           matchedLen = len;
           break;
         }
+        if (sources.has('dm')) {
+          const dm = findCustomDmEntry(candidate);
+          if (dm) {
+            matchedDm = dm;
+            matchedLen = len;
+            break;
+          }
+        }
       }
 
       if (matchedRec) {
         const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
         segments.push(toMatchedSegment(matchedRec, wylieText));
+        idx += matchedLen;
+      } else if (matchedDm) {
+        const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
+        segments.push(toDmMatchedSegment(matchedDm, wylieText));
         idx += matchedLen;
       } else {
         const single = syllables[idx];
@@ -979,11 +1186,13 @@ function analyzePhrase(
           inIw: false,
           in84000: false,
           inTcm: false,
+          inDm: false,
           inAll: false,
           ryPreview: '',
           iwPreview: '',
           e84Preview: '',
           tcmPreview: '',
+          dmPreview: '',
         });
         idx += 1;
       }
@@ -1023,11 +1232,302 @@ function parse84000Entry(raw: string): {
   return {category, text, sourceUrl};
 }
 
+interface AdminAuthRecord {
+  algorithm: 'scrypt';
+  salt: string;
+  hash: string;
+  createdAt: string;
+}
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_SIGNING_KEY = process.env.SESSION_SECRET?.trim()
+  ? Buffer.from(process.env.SESSION_SECRET.trim(), 'utf8')
+  : crypto.randomBytes(32);
+
+let adminAuthRecord: AdminAuthRecord | null = null;
+const revokedTokenIds = new Map<string, number>();
+const loginAttempts = new Map<string, {count: number; resetAt: number}>();
+
+function getEnvAdminPasscode(): string {
+  return process.env.ADMIN_PASSCODE?.trim() || '';
+}
+
+function loadAdminAuthRecord(): void {
+  adminAuthRecord = null;
+  try {
+    if (!fs.existsSync(ADMIN_AUTH_FILE)) return;
+    const raw = fs.readFileSync(ADMIN_AUTH_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<AdminAuthRecord>;
+    if (
+      parsed.algorithm === 'scrypt' &&
+      typeof parsed.salt === 'string' &&
+      typeof parsed.hash === 'string' &&
+      parsed.salt.length > 0 &&
+      parsed.hash.length > 0
+    ) {
+      adminAuthRecord = {
+        algorithm: 'scrypt',
+        salt: parsed.salt,
+        hash: parsed.hash,
+        createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : new Date().toISOString(),
+      };
+    }
+  } catch (err) {
+    console.error('Could not load admin auth record:', err);
+  }
+}
+
+function getAuthState(): {configured: boolean; needsSetup: boolean; source: 'env' | 'claimed' | 'none'} {
+  if (getEnvAdminPasscode()) {
+    return {configured: true, needsSetup: false, source: 'env'};
+  }
+  if (adminAuthRecord) {
+    return {configured: true, needsSetup: false, source: 'claimed'};
+  }
+  return {configured: false, needsSetup: true, source: 'none'};
+}
+
+function hashPasscodeScrypt(passcode: string): Promise<AdminAuthRecord> {
+  return new Promise((resolve, reject) => {
+    const salt = crypto.randomBytes(16).toString('hex');
+    crypto.scrypt(passcode, salt, 64, (err, derived) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve({
+        algorithm: 'scrypt',
+        salt,
+        hash: derived.toString('hex'),
+        createdAt: new Date().toISOString(),
+      });
+    });
+  });
+}
+
+function verifyPasscodeScrypt(passcode: string, record: AdminAuthRecord): Promise<boolean> {
+  return new Promise((resolve) => {
+    crypto.scrypt(passcode, record.salt, 64, (err, derived) => {
+      if (err) {
+        resolve(false);
+        return;
+      }
+      const expected = Buffer.from(record.hash, 'hex');
+      if (expected.length !== derived.length) {
+        resolve(false);
+        return;
+      }
+      resolve(crypto.timingSafeEqual(expected, derived));
+    });
+  });
+}
+
+function verifyEnvPasscode(supplied: string, configured: string): boolean {
+  const a = crypto.createHash('sha256').update(supplied, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(configured, 'utf8').digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function pruneRevokedTokens(): void {
+  const now = Date.now();
+  for (const [jti, exp] of revokedTokenIds.entries()) {
+    if (exp <= now) revokedTokenIds.delete(jti);
+  }
+}
+
+function issueAdminToken(source: 'env' | 'claimed'): {token: string; expiresAt: number} {
+  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const payloadObj = {
+    role: 'admin',
+    src: source,
+    exp: expiresAt,
+    jti: crypto.randomUUID(),
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SIGNING_KEY)
+    .update(payloadB64)
+    .digest('base64url');
+  return {token: `${payloadB64}.${sig}`, expiresAt};
+}
+
+function verifyAdminHeader(
+  authHeader: string | undefined
+): {jti: string; exp: number; src: 'env' | 'claimed'} | null {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const payloadB64 = token.slice(0, dotIdx);
+  const sigB64 = token.slice(dotIdx + 1);
+  if (!payloadB64 || !sigB64) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SIGNING_KEY)
+    .update(payloadB64)
+    .digest();
+  const actualSig = Buffer.from(sigB64, 'base64url');
+  if (expectedSig.length !== actualSig.length) return null;
+  if (!crypto.timingSafeEqual(expectedSig, actualSig)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      role?: string;
+      src?: string;
+      exp?: number;
+      jti?: string;
+    };
+    if (parsed.role !== 'admin') return null;
+    if (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) return null;
+    if (typeof parsed.jti !== 'string' || !parsed.jti) return null;
+    pruneRevokedTokens();
+    if (revokedTokenIds.has(parsed.jti)) return null;
+    const src = parsed.src === 'env' ? 'env' : 'claimed';
+    return {jti: parsed.jti, exp: parsed.exp, src};
+  } catch {
+    return null;
+  }
+}
+
+function checkLoginRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || entry.resetAt <= now) return true;
+  return entry.count < 10;
+}
+
+function recordLoginFailure(ip: string): void {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const entry = loginAttempts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    loginAttempts.set(ip, {count: 1, resetAt: now + windowMs});
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginFailures(ip: string): void {
+  loginAttempts.delete(ip);
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const verified = verifyAdminHeader(req.headers.authorization);
+  if (!verified) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(401).json({error: 'Admin sign-in required.'});
+    return;
+  }
+  next();
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json());
 
   await loadLexicon();
+  loadCustomDmEntries();
+  loadAdminAuthRecord();
+
+  app.get('/api/auth/status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const state = getAuthState();
+    const verified = verifyAdminHeader(req.headers.authorization);
+    res.json({
+      configured: state.configured,
+      needsSetup: state.needsSetup,
+      authenticated: Boolean(verified),
+      source: state.source,
+    });
+  });
+
+  app.post('/api/auth/setup', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (getEnvAdminPasscode()) {
+      res.status(409).json({error: 'Admin access is already configured via server secret.'});
+      return;
+    }
+    if (adminAuthRecord) {
+      res.status(409).json({error: 'Admin password has already been claimed.'});
+      return;
+    }
+    const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (rawPasscode.length < 8) {
+      res.status(400).json({error: 'Choose a password with at least 8 characters.'});
+      return;
+    }
+    if (rawPasscode.length > 128) {
+      res.status(400).json({error: 'Password exceeds 128 characters.'});
+      return;
+    }
+    try {
+      const record = await hashPasscodeScrypt(rawPasscode);
+      fs.mkdirSync(path.dirname(ADMIN_AUTH_FILE), {recursive: true});
+      // Exclusive create guarantees atomic one-time claiming
+      fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), {
+        flag: 'wx',
+        mode: 0o600,
+      });
+      adminAuthRecord = record;
+      const {token, expiresAt} = issueAdminToken('claimed');
+      res.status(201).json({token, expiresAt, source: 'claimed'});
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'EEXIST') {
+        loadAdminAuthRecord();
+        res.status(409).json({error: 'Admin password has already been claimed.'});
+        return;
+      }
+      console.error('Failed to persist admin auth record:', err);
+      res.status(500).json({error: 'Could not save admin password.'});
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkLoginRateLimit(ip)) {
+      res.status(429).json({error: 'Too many failed attempts. Try again later.'});
+      return;
+    }
+    const state = getAuthState();
+    if (!state.configured) {
+      res.status(409).json({error: 'No admin password is set yet. Complete setup first.'});
+      return;
+    }
+    const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!rawPasscode) {
+      res.status(400).json({error: 'Enter the admin password.'});
+      return;
+    }
+    const envPasscode = getEnvAdminPasscode();
+    let ok = false;
+    let source: 'env' | 'claimed' = 'claimed';
+    if (envPasscode) {
+      ok = verifyEnvPasscode(rawPasscode, envPasscode);
+      source = 'env';
+    } else if (adminAuthRecord) {
+      ok = await verifyPasscodeScrypt(rawPasscode, adminAuthRecord);
+      source = 'claimed';
+    }
+    if (!ok) {
+      recordLoginFailure(ip);
+      res.status(401).json({error: 'Invalid admin password.'});
+      return;
+    }
+    clearLoginFailures(ip);
+    const {token, expiresAt} = issueAdminToken(source);
+    res.json({token, expiresAt, source});
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const verified = verifyAdminHeader(req.headers.authorization);
+    if (verified) {
+      revokedTokenIds.set(verified.jti, verified.exp);
+    }
+    res.json({ok: true});
+  });
 
   app.get('/api/meta', (_req, res) => {
     const featured = FEATURED_WYLIE_TERMS.map((t) => {
@@ -1049,10 +1549,120 @@ async function startServer() {
       e84Headwords: store.e84HeadwordCount,
       tcmEntries: store.tcmRawCount,
       tcmHeadwords: store.tcmHeadwordCount,
+      dmHeadwords: customDmEntries.size,
       sharedHeadwords: store.sharedHeadwordCount,
       letterCounts: store.letterCounts,
       featured,
     });
+  });
+
+  app.get('/api/custom-entries', (_req, res) => {
+    const entries = Array.from(customDmEntries.values()).sort((a, b) =>
+      a.wylieLower.localeCompare(b.wylieLower)
+    );
+    res.json({entries, total: entries.length});
+  });
+
+  app.post('/api/custom-entries', requireAdmin, (req, res) => {
+    const rawWylie = typeof req.body?.wylie === 'string' ? req.body.wylie.trim() : '';
+    const rawDef = typeof req.body?.definition === 'string' ? req.body.definition.trim() : '';
+
+    if (!rawWylie) {
+      res.status(400).json({error: 'Enter a Tibetan or Wylie term to save.'});
+      return;
+    }
+    if (rawWylie.length > 240) {
+      res.status(400).json({error: 'Term exceeds 240 characters.'});
+      return;
+    }
+    if (!rawDef) {
+      res.status(400).json({error: 'Enter a Dharmamitra definition before saving.'});
+      return;
+    }
+    if (rawDef.length > 4000) {
+      res.status(400).json({error: 'Definition exceeds 4,000 characters.'});
+      return;
+    }
+
+    const wylie = cleanWylieKey(
+      TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : rawWylie
+    ).replace(/[/;,.:!?()[\]]+$/g, '').trim();
+
+    if (!wylie) {
+      res.status(400).json({error: 'Could not normalize term to Wylie.'});
+      return;
+    }
+
+    // Strict check across ALL 4 built-in lexicons regardless of active scope filters
+    const existingBuiltIn = findRecordByWylie(wylie);
+    if (existingBuiltIn) {
+      res.status(409).json({
+        error: `"${existingBuiltIn.wylie}" already exists in the built-in dictionaries.`,
+        existsInBuiltIn: true,
+        wylie: existingBuiltIn.wylie,
+      });
+      return;
+    }
+
+    const wylieLower = wylie.toLowerCase();
+    if (customDmEntries.has(wylieLower)) {
+      res.status(409).json({
+        error: `"${wylie}" is already saved under Dharmamitra.`,
+        alreadySaved: true,
+        wylie,
+      });
+      return;
+    }
+
+    const created: CustomDmEntry = {
+      wylie,
+      wylieLower,
+      tibetan: toTibetan(wylie),
+      letter: getLetterBucket(wylieLower),
+      syllableCount: wylie.split(/\s+/).filter(Boolean).length || 1,
+      definition: rawDef,
+      preview: truncatePreview(rawDef, 135),
+      createdAt: new Date().toISOString(),
+    };
+
+    customDmEntries.set(wylieLower, created);
+    try {
+      saveCustomDmEntries();
+    } catch (err) {
+      customDmEntries.delete(wylieLower);
+      console.error('Failed to persist custom Dharmamitra entry:', err);
+      res.status(500).json({error: 'Could not save entry to disk.'});
+      return;
+    }
+
+    res.status(201).json({
+      entry: created,
+      dmHeadwords: customDmEntries.size,
+    });
+  });
+
+  app.delete('/api/custom-entries', requireAdmin, (req, res) => {
+    const rawWylie = String(req.query.wylie ?? '').trim();
+    if (!rawWylie) {
+      res.status(400).json({error: 'Missing wylie query parameter.'});
+      return;
+    }
+    const queryWylie = TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : cleanWylieKey(rawWylie);
+    const existing = findCustomDmEntry(queryWylie);
+    if (!existing) {
+      res.status(404).json({error: 'Dharmamitra entry not found.'});
+      return;
+    }
+    customDmEntries.delete(existing.wylieLower);
+    try {
+      saveCustomDmEntries();
+    } catch (err) {
+      customDmEntries.set(existing.wylieLower, existing);
+      console.error('Failed to delete custom Dharmamitra entry:', err);
+      res.status(500).json({error: 'Could not update saved entries.'});
+      return;
+    }
+    res.json({deleted: existing.wylie, dmHeadwords: customDmEntries.size});
   });
 
   app.get('/api/search', (req, res) => {
@@ -1144,8 +1754,34 @@ async function startServer() {
     const queryWylie = TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : rawWylie;
     const rec = findRecordByWylie(queryWylie);
     if (!rec) {
+      const dm = findCustomDmEntry(queryWylie);
+      if (dm) {
+        res.json({
+          wylie: dm.wylie,
+          tibetan: dm.tibetan,
+          inRy: false,
+          inIw: false,
+          in84000: false,
+          inTcm: false,
+          inDm: true,
+          inAll: false,
+          ry: [],
+          iw: [],
+          tcm: [],
+          dm: [dm.definition],
+          dmCreatedAt: dm.createdAt,
+          e84Entries: [],
+          e84Sanskrit: [],
+          e84Synonyms: [],
+          syllableCount: dm.syllableCount,
+          crossRefs: {},
+          relatedCompounds: getRelatedCompounds(dm.wylie, 18),
+          componentTerms: getComponentTerms(dm.wylie),
+        });
+        return;
+      }
       res.status(404).json({
-        error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, or Tshig Mdzod Chen Mo.',
+        error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, or Dharmamitra.',
         wylie: queryWylie,
         tibetan: toTibetan(queryWylie),
       });
@@ -1214,22 +1850,40 @@ async function startServer() {
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
     const bucket = store.letterBuckets.get(letter) ?? [];
-    const filtered = bucket.filter((rec) => {
-      if (!matchesDictFilter(rec, dict)) return false;
-      if (prefix && !rec.wylieLower.startsWith(prefix)) return false;
-      return true;
-    });
+    const builtInHits =
+      dict === 'dm'
+        ? []
+        : bucket
+            .filter((rec) => {
+              if (!matchesDictFilter(rec, dict)) return false;
+              if (prefix && !rec.wylieLower.startsWith(prefix)) return false;
+              return true;
+            })
+            .map((rec) => toSearchHit(rec, dict, 'exact'));
 
-    const page = filtered
-      .slice(offset, offset + limit)
-      .map((rec) => toSearchHit(rec, dict, 'exact'));
+    let combined: SearchHit[] = builtInHits;
+    if (dict === 'all' || dict === 'dm') {
+      const dmHits = Array.from(customDmEntries.values())
+        .filter((dm) => {
+          if (dm.letter !== letter) return false;
+          if (prefix && !dm.wylieLower.startsWith(prefix)) return false;
+          return true;
+        })
+        .map((dm) => customDmToSearchHit(dm, 'exact'));
+      if (dmHits.length > 0) {
+        combined = [...builtInHits, ...dmHits].sort((a, b) =>
+          a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+        );
+      }
+    }
+
     res.json({
       letter,
       dict,
-      total: filtered.length,
+      total: combined.length,
       offset,
       limit,
-      results: page,
+      results: combined.slice(offset, offset + limit),
     });
   });
 

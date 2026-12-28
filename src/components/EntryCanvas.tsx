@@ -6,7 +6,9 @@ import {
   BookmarkCheck,
   Columns2,
   ExternalLink,
+  Plus,
   Rows2,
+  Trash2,
 } from 'lucide-react';
 import type {EntryDetail, ScriptDisplay} from '../types';
 import {formatCompactSource} from '../lib/textParser';
@@ -26,6 +28,8 @@ interface EntryCanvasProps {
   onSelectTerm: (wylie: string) => void;
   onToggleBookmark: (entry: EntryDetail) => void;
   compactHeader?: boolean;
+  onRequestSaveCustomEntry?: (wylie: string) => void;
+  onDeleteCustomEntry?: (wylie: string) => void;
 }
 
 export function EntryCanvas({
@@ -42,6 +46,8 @@ export function EntryCanvas({
   onSelectTerm,
   onToggleBookmark,
   compactHeader = false,
+  onRequestSaveCustomEntry,
+  onDeleteCustomEntry,
 }: EntryCanvasProps) {
   const [compareLayout, setCompareLayout] = useState<'stacked' | 'parallel'>('stacked');
 
@@ -75,6 +81,16 @@ export function EntryCanvas({
           {error} Try checking your spelling (for example, aspiration, prefix letters, or
           apostrophe for <span className="font-mono-ref">'a</span>).
         </p>
+        {onRequestSaveCustomEntry && missingTerm && (
+          <button
+            type="button"
+            onClick={() => onRequestSaveCustomEntry(missingTerm)}
+            className="mt-5 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[#2F5D50]/45 dark:border-[#7EB8A6]/50 text-[#2F5D50] dark:text-[#7EB8A6] rounded hover:bg-[#2F5D50]/8 dark:hover:bg-[#7EB8A6]/12 transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Save to Dharmamitra</span>
+          </button>
+        )}
       </article>
     );
   }
@@ -91,12 +107,22 @@ export function EntryCanvas({
   }
 
   const activeSourceCount =
-    Number(entry.inRy) + Number(entry.inIw) + Number(entry.in84000) + Number(entry.inTcm);
+    Number(entry.inRy) +
+    Number(entry.inIw) +
+    Number(entry.in84000) +
+    Number(entry.inTcm) +
+    Number(Boolean(entry.inDm));
   const totalSenses =
-    entry.ry.length + entry.iw.length + entry.e84Entries.length + entry.tcm.length;
+    entry.ry.length +
+    entry.iw.length +
+    entry.e84Entries.length +
+    entry.tcm.length +
+    (entry.dm?.length ?? 0);
   const showTibetan = scriptDisplay !== 'wylie' && Boolean(entry.tibetan);
   const showWylie = !compactHeader || scriptDisplay === 'wylie' || !entry.tibetan;
-  const lastActiveSource = entry.inTcm
+  const lastActiveSource = entry.inDm
+    ? 'dm'
+    : entry.inTcm
     ? 'tcm'
     : entry.in84000
     ? '84000'
@@ -106,7 +132,9 @@ export function EntryCanvas({
 
   const metaCaption = (
     <>
-      <span>{formatCompactSource(entry.inRy, entry.inIw, entry.in84000, entry.inTcm)}</span>
+      <span>
+        {formatCompactSource(entry.inRy, entry.inIw, entry.in84000, entry.inTcm, entry.inDm)}
+      </span>
       <span aria-hidden="true">·</span>
       <span className="tabular-nums">
         {totalSenses} {totalSenses === 1 ? 'definition' : 'definitions'}
@@ -486,6 +514,58 @@ export function EntryCanvas({
             </div>
           </section>
         )}
+
+        {entry.inDm && (entry.dm?.length ?? 0) > 0 && (
+          <section aria-labelledby="dm-heading">
+            <div className="hidden sm:flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#2F5D50]/25 dark:border-[#7EB8A6]/30">
+              <h2
+                id="dm-heading"
+                className="font-display text-xl font-semibold text-[#2F5D50] dark:text-[#7EB8A6]"
+              >
+                Dharmamitra
+              </h2>
+              <div className="flex items-center gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
+                <span>Saved from Dharmamitra</span>
+                {onDeleteCustomEntry && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCustomEntry(entry.wylie)}
+                    className="inline-flex items-center gap-1 hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Remove</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {entry.dm!.map((def, idx) => (
+                <div key={idx} className="min-w-0 flex-1">
+                  <RichDefinition
+                    text={def}
+                    crossRefs={entry.crossRefs}
+                    scriptDisplay={scriptDisplay}
+                    onSelectTerm={onSelectTerm}
+                    sourceBadge="DM"
+                  />
+                </div>
+              ))}
+              {onDeleteCustomEntry && (
+                <div className="sm:hidden pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCustomEntry(entry.wylie)}
+                    className="inline-flex items-center gap-1 text-xs text-[#6E655D] dark:text-[#A8A095] hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Remove Dharmamitra entry</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Component / Root Terms */}
@@ -513,7 +593,13 @@ export function EntryCanvas({
                     </span>
                   )}
                   <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                    {formatCompactSource(comp.inRy, comp.inIw, comp.in84000, comp.inTcm)}
+                    {formatCompactSource(
+                      comp.inRy,
+                      comp.inIw,
+                      comp.in84000,
+                      comp.inTcm,
+                      comp.inDm
+                    )}
                   </span>
                 </div>
                 {scriptDisplay === 'both' && (
@@ -562,7 +648,13 @@ export function EntryCanvas({
                     {rel.preview}
                   </span>
                   <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                    {formatCompactSource(rel.inRy, rel.inIw, rel.in84000, rel.inTcm)}
+                    {formatCompactSource(
+                      rel.inRy,
+                      rel.inIw,
+                      rel.in84000,
+                      rel.inTcm,
+                      rel.inDm
+                    )}
                   </span>
                 </div>
               </button>

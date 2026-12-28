@@ -50,3 +50,27 @@ CREATE VIRTUAL TABLE entries_fts USING fts5(
   content_rowid='id',
   tokenize='unicode61'
 );
+
+-- Separate table for Dharmamitra definitions of terms absent from all 4 built-in lexicons
+CREATE TABLE IF NOT EXISTS custom_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  wylie TEXT NOT NULL UNIQUE,
+  wylie_lower TEXT NOT NULL UNIQUE,
+  tibetan TEXT NOT NULL,
+  letter TEXT NOT NULL,
+  syllable_count INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'dharmamitra',
+  definition TEXT NOT NULL,
+  preview TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_custom_entries_wylie_lower ON custom_entries(wylie_lower);
+CREATE INDEX IF NOT EXISTS idx_custom_entries_letter_wylie ON custom_entries(letter, wylie_lower);
+
+-- Server-side admin auth configuration (stores salted PBKDF2 hash and signing key; never plaintext passwords)
+CREATE TABLE IF NOT EXISTS admin_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

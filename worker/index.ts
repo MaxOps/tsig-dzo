@@ -13,6 +13,7 @@ interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   all<T = Record<string, unknown>>(): Promise<{results: T[]}>;
   first<T = Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<unknown>;
 }
 
 interface D1Database {
@@ -26,9 +27,23 @@ interface Fetcher {
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  ADMIN_PASSCODE?: string;
+  SESSION_SECRET?: string;
 }
 
-type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm';
+type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+
+interface DbCustomEntry {
+  wylie: string;
+  wylie_lower: string;
+  tibetan: string;
+  letter: string;
+  syllable_count: number;
+  source: string;
+  definition: string;
+  preview: string;
+  created_at: string;
+}
 
 interface DbEntrySummary {
   wylie: string;
@@ -135,6 +150,11 @@ function splitExplainSections(cleaned: string): {translation: string; explanatio
       .trim();
   }
 
+  translation = translation
+    .replace(/^(?:#{1,6}\s*)?\*{0,2}\s*translation\s*\*{0,2}\s*:\s*\*{0,2}\s*/i, '')
+    .replace(/^(?:#{1,6}\s*)?\*{0,2}\s*translation\s*\*{0,2}\s*\n+\s*/i, '')
+    .trim();
+
   return {translation, explanation};
 }
 
@@ -187,12 +207,126 @@ function toWylieFromInput(input: string): string {
 }
 
 function dictWhereClause(dict: DictFilter, alias = 'e'): string {
+  if (dict === 'dm') return '1 = 0';
   if (dict === 'ry') return `${alias}.in_ry = 1`;
   if (dict === 'iw') return `${alias}.in_iw = 1`;
   if (dict === '84000') return `${alias}.in_84000 = 1`;
   if (dict === 'tcm') return `${alias}.in_tcm = 1`;
   if (dict === 'shared') return `${alias}.in_all = 1`;
   return '1 = 1';
+}
+
+function getLetterBucket(wylieLower: string): string {
+  if (!wylieLower) return 'other';
+  const ch = wylieLower[0];
+  if (ch === "'" || ch === '’' || ch === '`') return "'";
+  if (ch >= 'a' && ch <= 'z') return ch;
+  return 'other';
+}
+
+function truncateDmPreview(raw: string, maxLen = 135): string {
+  const flat = raw.replace(/\s+/g, ' ').trim();
+  if (flat.length <= maxLen) return flat;
+  const sliced = flat.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return (lastSpace > maxLen * 0.55 ? sliced.slice(0, lastSpace) : sliced).trimEnd() + '…';
+}
+
+let customTableEnsured = false;
+
+async function ensureCustomEntriesTable(db: D1Database): Promise<void> {
+  if (customTableEnsured) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS custom_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        wylie TEXT NOT NULL UNIQUE,
+        wylie_lower TEXT NOT NULL UNIQUE,
+        tibetan TEXT NOT NULL,
+        letter TEXT NOT NULL,
+        syllable_count INTEGER NOT NULL,
+        source TEXT NOT NULL DEFAULT 'dharmamitra',
+        definition TEXT NOT NULL,
+        preview TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      'CREATE INDEX IF NOT EXISTS idx_custom_entries_wylie_lower ON custom_entries(wylie_lower)'
+    )
+    .run();
+  await db
+    .prepare(
+      'CREATE INDEX IF NOT EXISTS idx_custom_entries_letter_wylie ON custom_entries(letter, wylie_lower)'
+    )
+    .run();
+  customTableEnsured = true;
+}
+
+function customRowToSearchHit(
+  row: DbCustomEntry,
+  matchType: SearchHit['matchType']
+): SearchHit {
+  return {
+    wylie: row.wylie,
+    tibetan: row.tibetan,
+    inRy: false,
+    inIw: false,
+    in84000: false,
+    inTcm: false,
+    inDm: true,
+    inAll: false,
+    ryCount: 0,
+    iwCount: 0,
+    e84Count: 0,
+    tcmCount: 0,
+    dmCount: 1,
+    preview: row.preview,
+    previewSource: 'dm',
+    matchType,
+  };
+}
+
+async function fetchCustomByWylieLowerBatch(
+  db: D1Database,
+  keysLower: string[]
+): Promise<Map<string, DbCustomEntry>> {
+  const resultMap = new Map<string, DbCustomEntry>();
+  if (keysLower.length === 0) return resultMap;
+  const unique = Array.from(new Set(keysLower.map((k) => k.toLowerCase())));
+  const CHUNK = 80;
+  try {
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const slice = unique.slice(i, i + CHUNK);
+      const placeholders = slice.map(() => '?').join(',');
+      const {results} = await db
+        .prepare(
+          `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
+           FROM custom_entries WHERE wylie_lower IN (${placeholders})`
+        )
+        .bind(...slice)
+        .all<DbCustomEntry>();
+      for (const row of results) {
+        resultMap.set(row.wylie_lower, row);
+      }
+    }
+  } catch {
+    // Table may not exist yet before first write
+  }
+  return resultMap;
+}
+
+async function getCustomEntryCount(db: D1Database): Promise<number> {
+  try {
+    const row = await db
+      .prepare('SELECT COUNT(*) AS total FROM custom_entries')
+      .first<{total: number}>();
+    return Number(row?.total ?? 0);
+  } catch {
+    return 0;
+  }
 }
 
 function rowToSearchHit(
@@ -317,43 +451,96 @@ async function searchWylie(
   limit: number,
   offset: number
 ): Promise<{results: SearchHit[]; total: number}> {
-  const dictClause = dictWhereClause(dict, 'e');
   const upperBound = queryLower + '\uffff';
-
-  const {results: prefixRows} = await db
-    .prepare(
-      `SELECT ${SUMMARY_COLS}
-       FROM entries e
-       WHERE e.wylie_lower >= ? AND e.wylie_lower < ? AND ${dictClause}
-       ORDER BY (e.wylie_lower = ?) DESC, e.syllable_count ASC, e.source_count DESC, LENGTH(e.wylie_lower) ASC
-       LIMIT 250`
-    )
-    .bind(queryLower, upperBound, queryLower)
-    .all<DbEntrySummary>();
-
-  let combined: SearchHit[] = prefixRows.map((row) =>
-    rowToSearchHit(row, dict, row.wylie.toLowerCase() === queryLower ? 'exact' : 'prefix')
-  );
-
-  // Fall back to substring match only when prefix hits are sparse
-  if (combined.length < 25 && queryLower.length >= 2) {
-    const seen = new Set(combined.map((r) => r.wylie));
-    const {results: subRows} = await db
+  let combined: SearchHit[] = [];
+  if (dict !== 'dm') {
+    const dictClause = dictWhereClause(dict, 'e');
+    const {results: prefixRows} = await db
       .prepare(
         `SELECT ${SUMMARY_COLS}
          FROM entries e
-         WHERE INSTR(e.wylie_lower, ?) > 0 AND ${dictClause}
-         ORDER BY e.source_count DESC, e.syllable_count ASC, LENGTH(e.wylie_lower) ASC
-         LIMIT 80`
+         WHERE e.wylie_lower >= ? AND e.wylie_lower < ? AND ${dictClause}
+         ORDER BY (e.wylie_lower = ?) DESC, e.syllable_count ASC, e.source_count DESC, LENGTH(e.wylie_lower) ASC
+         LIMIT 250`
       )
-      .bind(queryLower)
+      .bind(queryLower, upperBound, queryLower)
       .all<DbEntrySummary>();
 
-    for (const row of subRows) {
-      if (!seen.has(row.wylie)) {
-        seen.add(row.wylie);
-        combined.push(rowToSearchHit(row, dict, 'substring'));
+    combined = prefixRows.map((row) =>
+      rowToSearchHit(row, dict, row.wylie.toLowerCase() === queryLower ? 'exact' : 'prefix')
+    );
+
+    // Fall back to substring match only when prefix hits are sparse
+    if (combined.length < 25 && queryLower.length >= 2) {
+      const seen = new Set(combined.map((r) => r.wylie));
+      const {results: subRows} = await db
+        .prepare(
+          `SELECT ${SUMMARY_COLS}
+           FROM entries e
+           WHERE INSTR(e.wylie_lower, ?) > 0 AND ${dictClause}
+           ORDER BY e.source_count DESC, e.syllable_count ASC, LENGTH(e.wylie_lower) ASC
+           LIMIT 80`
+        )
+        .bind(queryLower)
+        .all<DbEntrySummary>();
+
+      for (const row of subRows) {
+        if (!seen.has(row.wylie)) {
+          seen.add(row.wylie);
+          combined.push(rowToSearchHit(row, dict, 'substring'));
+        }
       }
+    }
+  }
+
+  if (dict === 'all' || dict === 'dm') {
+    try {
+      const seen = new Set(combined.map((r) => r.wylie.toLowerCase()));
+      const {results: dmPrefix} = await db
+        .prepare(
+          `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
+           FROM custom_entries
+           WHERE wylie_lower >= ? AND wylie_lower < ?
+           ORDER BY (wylie_lower = ?) DESC, wylie_lower ASC
+           LIMIT 80`
+        )
+        .bind(queryLower, upperBound, queryLower)
+        .all<DbCustomEntry>();
+      const dmExactHits: SearchHit[] = [];
+      const dmPrefixHits: SearchHit[] = [];
+      for (const row of dmPrefix) {
+        if (seen.has(row.wylie_lower)) continue;
+        seen.add(row.wylie_lower);
+        if (row.wylie_lower === queryLower) {
+          dmExactHits.push(customRowToSearchHit(row, 'exact'));
+        } else {
+          dmPrefixHits.push(customRowToSearchHit(row, 'prefix'));
+        }
+      }
+      let dmSubHits: SearchHit[] = [];
+      if (queryLower.length >= 2 && (dict === 'dm' || combined.length < 25)) {
+        const {results: dmSub} = await db
+          .prepare(
+            `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
+             FROM custom_entries
+             WHERE INSTR(wylie_lower, ?) > 0
+             ORDER BY wylie_lower ASC
+             LIMIT 40`
+          )
+          .bind(queryLower)
+          .all<DbCustomEntry>();
+        for (const row of dmSub) {
+          if (seen.has(row.wylie_lower)) continue;
+          seen.add(row.wylie_lower);
+          dmSubHits.push(customRowToSearchHit(row, 'substring'));
+        }
+      }
+      const firstNonExactIdx = combined.findIndex((h) => h.matchType !== 'exact');
+      const insertAt = firstNonExactIdx === -1 ? combined.length : firstNonExactIdx;
+      combined.splice(insertAt, 0, ...dmExactHits);
+      combined.push(...dmPrefixHits, ...dmSubHits);
+    } catch {
+      // custom_entries may not exist yet
     }
   }
 
@@ -372,11 +559,31 @@ async function searchEnglish(
 ): Promise<{results: SearchHit[]; total: number}> {
   // Tshig Mdzod Chen Mo is Tibetan-only and excluded from English FTS5 search
   if (dict === 'tcm') return {total: 0, results: []};
+  const queryLower = rawQuery.toLowerCase().trim();
+
+  if (dict === 'dm') {
+    try {
+      const {results: dmRows} = await db
+        .prepare(
+          `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
+           FROM custom_entries
+           WHERE INSTR(LOWER(definition), ?) > 0 OR INSTR(wylie_lower, ?) > 0
+           ORDER BY wylie_lower ASC
+           LIMIT 100`
+        )
+        .bind(queryLower, queryLower)
+        .all<DbCustomEntry>();
+      const hits = dmRows.map((r) => customRowToSearchHit(r, 'definition'));
+      return {total: hits.length, results: hits.slice(offset, offset + limit)};
+    } catch {
+      return {total: 0, results: []};
+    }
+  }
+
   const ftsQuery = buildFtsQuery(rawQuery, dict);
   if (!ftsQuery) return {total: 0, results: []};
 
   const dictClause = dictWhereClause(dict, 'e');
-  const queryLower = rawQuery.toLowerCase().trim();
 
   const {results} = await db
     .prepare(
@@ -415,9 +622,38 @@ async function searchEnglish(
   });
 
   scored.sort((a, b) => b.boost - a.boost);
+  const sliced = scored.slice(offset, offset + limit).map((s) => s.hit);
+  let total = scored.length;
+
+  if (dict === 'all') {
+    try {
+      const {results: dmRows} = await db
+        .prepare(
+          `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
+           FROM custom_entries
+           WHERE INSTR(LOWER(definition), ?) > 0 OR INSTR(wylie_lower, ?) > 0
+           ORDER BY wylie_lower ASC
+           LIMIT 40`
+        )
+        .bind(queryLower, queryLower)
+        .all<DbCustomEntry>();
+      if (dmRows.length > 0) {
+        total += dmRows.length;
+        const existing = new Set(sliced.map((h) => h.wylie.toLowerCase()));
+        for (const r of dmRows) {
+          if (!existing.has(r.wylie_lower) && sliced.length < limit) {
+            sliced.push(customRowToSearchHit(r, 'definition'));
+          }
+        }
+      }
+    } catch {
+      // custom_entries may not exist yet
+    }
+  }
+
   return {
-    total: scored.length,
-    results: scored.slice(offset, offset + limit).map((s) => s.hit),
+    total,
+    results: sliced,
   };
 }
 
@@ -425,7 +661,13 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
   const result = new Set<LexiconSource>();
   for (const part of raw.toLowerCase().split(',')) {
     const trimmed = part.trim();
-    if (trimmed === 'ry' || trimmed === 'iw' || trimmed === '84000' || trimmed === 'tcm') {
+    if (
+      trimmed === 'ry' ||
+      trimmed === 'iw' ||
+      trimmed === '84000' ||
+      trimmed === 'tcm' ||
+      trimmed === 'dm'
+    ) {
       result.add(trimmed);
     }
   }
@@ -434,6 +676,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
     result.add('iw');
     result.add('84000');
     result.add('tcm');
+    result.add('dm');
   }
   return result;
 }
@@ -490,7 +733,11 @@ async function handleAnalyze(
     }
   }
 
-  const foundMap = await fetchByWylieLowerBatch(db, Array.from(allCandidates));
+  const candArray = Array.from(allCandidates);
+  const [foundMap, customMap] = await Promise.all([
+    fetchByWylieLowerBatch(db, candArray),
+    sources.has('dm') ? fetchCustomByWylieLowerBatch(db, candArray) : Promise.resolve(new Map<string, DbCustomEntry>()),
+  ]);
 
   const toMatchedSegment = (matchedRow: DbEntrySummary, wylieText: string): AnalysisSegment => {
     const showRy = sources.has('ry') && matchedRow.in_ry === 1;
@@ -507,19 +754,46 @@ async function handleAnalyze(
       inIw: showIw,
       in84000: show84,
       inTcm: showTcm,
+      inDm: false,
       inAll: matchedRow.in_all === 1,
       ryPreview: showRy ? matchedRow.preview_ry : '',
       iwPreview: showIw ? matchedRow.preview_iw : '',
       e84Preview: show84 ? matchedRow.preview_84000 : '',
       tcmPreview: showTcm ? matchedRow.preview_tcm : '',
+      dmPreview: '',
     };
   };
 
+  const toDmMatchedSegment = (dm: DbCustomEntry, wylieText: string): AnalysisSegment => ({
+    text: wylieText,
+    wylie: dm.wylie,
+    tibetan: dm.tibetan,
+    isPunctuation: false,
+    found: true,
+    inRy: false,
+    inIw: false,
+    in84000: false,
+    inTcm: false,
+    inDm: true,
+    inAll: false,
+    ryPreview: '',
+    iwPreview: '',
+    e84Preview: '',
+    tcmPreview: '',
+    dmPreview: truncateDmPreview(dm.definition, 95),
+  });
+
   let exactMatch: AnalysisSegment | null = null;
   for (const cand of exactCandidates) {
-    const row = foundMap.get(cand.toLowerCase());
+    const candLower = cand.toLowerCase();
+    const row = foundMap.get(candLower);
     if (row && rowInSources(row, sources)) {
       exactMatch = toMatchedSegment(row, cand);
+      break;
+    }
+    const dm = customMap.get(candLower);
+    if (dm) {
+      exactMatch = toDmMatchedSegment(dm, cand);
       break;
     }
   }
@@ -541,11 +815,13 @@ async function handleAnalyze(
         inIw: false,
         in84000: false,
         inTcm: false,
+        inDm: false,
         inAll: false,
         ryPreview: '',
         iwPreview: '',
         e84Preview: '',
         tcmPreview: '',
+        dmPreview: '',
       });
       continue;
     }
@@ -553,9 +829,15 @@ async function handleAnalyze(
     const syllables = trimmed.split(/\s+/).filter(Boolean);
     if (syllables.length > 7) {
       const fullClause = syllables.join(' ');
-      const fullClauseRow = foundMap.get(fullClause.toLowerCase());
+      const fullClauseLower = fullClause.toLowerCase();
+      const fullClauseRow = foundMap.get(fullClauseLower);
       if (fullClauseRow && rowInSources(fullClauseRow, sources)) {
         segments.push(toMatchedSegment(fullClauseRow, fullClause));
+        continue;
+      }
+      const fullClauseDm = customMap.get(fullClauseLower);
+      if (fullClauseDm) {
+        segments.push(toDmMatchedSegment(fullClauseDm, fullClause));
         continue;
       }
     }
@@ -563,6 +845,7 @@ async function handleAnalyze(
     let idx = 0;
     while (idx < syllables.length) {
       let matchedRow: DbEntrySummary | null = null;
+      let matchedDm: DbCustomEntry | null = null;
       let matchedLen = 0;
       const maxLookahead = Math.min(7, syllables.length - idx);
 
@@ -574,11 +857,21 @@ async function handleAnalyze(
           matchedLen = len;
           break;
         }
+        const dm = customMap.get(candidateLower);
+        if (dm) {
+          matchedDm = dm;
+          matchedLen = len;
+          break;
+        }
       }
 
       if (matchedRow) {
         const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
         segments.push(toMatchedSegment(matchedRow, wylieText));
+        idx += matchedLen;
+      } else if (matchedDm) {
+        const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
+        segments.push(toDmMatchedSegment(matchedDm, wylieText));
         idx += matchedLen;
       } else {
         const single = syllables[idx];
@@ -592,11 +885,13 @@ async function handleAnalyze(
           inIw: false,
           in84000: false,
           inTcm: false,
+          inDm: false,
           inAll: false,
           ryPreview: '',
           iwPreview: '',
           e84Preview: '',
           tcmPreview: '',
+          dmPreview: '',
         });
         idx += 1;
       }
@@ -613,6 +908,215 @@ async function handleAnalyze(
   };
 }
 
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const PBKDF2_ITERATIONS = 100_000;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(input: string): Uint8Array {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(input.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+async function sha256Bytes(value: string): Promise<Uint8Array> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return new Uint8Array(buf);
+}
+
+async function derivePbkdf2Hex(passcode: string, salt: Uint8Array): Promise<string> {
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passcode),
+    {name: 'PBKDF2'},
+    false,
+    ['deriveBits']
+  );
+  const saltCopy = new Uint8Array(salt.byteLength);
+  saltCopy.set(salt);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltCopy,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return bytesToHex(new Uint8Array(bits));
+}
+
+async function ensureAdminConfigTable(db: D1Database): Promise<void> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS admin_config (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+}
+
+async function getAdminConfigValue(db: D1Database, key: string): Promise<string | null> {
+  try {
+    const row = await db
+      .prepare('SELECT value FROM admin_config WHERE key = ? LIMIT 1')
+      .bind(key)
+      .first<{value: string}>();
+    return row?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function getWorkerSigningKey(env: Env): Promise<CryptoKey> {
+  let rawKey: Uint8Array;
+  const envSecret = env.SESSION_SECRET?.trim();
+  if (envSecret) {
+    rawKey = new TextEncoder().encode(envSecret);
+  } else {
+    await ensureAdminConfigTable(env.DB);
+    let storedHex = await getAdminConfigValue(env.DB, 'session_secret');
+    if (!storedHex) {
+      const generated = new Uint8Array(32);
+      crypto.getRandomValues(generated);
+      const candidateHex = bytesToHex(generated);
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO admin_config (key, value, updated_at) VALUES ('session_secret', ?, ?)`
+      )
+        .bind(candidateHex, new Date().toISOString())
+        .run();
+      storedHex = (await getAdminConfigValue(env.DB, 'session_secret')) || candidateHex;
+    }
+    rawKey = hexToBytes(storedHex);
+  }
+  const keyCopy = new Uint8Array(rawKey.byteLength);
+  keyCopy.set(rawKey);
+  return crypto.subtle.importKey('raw', keyCopy, {name: 'HMAC', hash: 'SHA-256'}, false, [
+    'sign',
+    'verify',
+  ]);
+}
+
+async function getSessionEpoch(db: D1Database): Promise<number> {
+  const val = await getAdminConfigValue(db, 'session_epoch');
+  const parsed = Number(val);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0;
+}
+
+async function bumpSessionEpoch(db: D1Database): Promise<void> {
+  await ensureAdminConfigTable(db);
+  const nextEpoch = (await getSessionEpoch(db)) + 1;
+  await db
+    .prepare(
+      `INSERT INTO admin_config (key, value, updated_at) VALUES ('session_epoch', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    )
+    .bind(String(nextEpoch), new Date().toISOString())
+    .run();
+}
+
+async function getWorkerAuthState(env: Env): Promise<{
+  configured: boolean;
+  needsSetup: boolean;
+  source: 'env' | 'claimed' | 'none';
+  storedHashJson: string | null;
+}> {
+  const envPasscode = env.ADMIN_PASSCODE?.trim() || '';
+  if (envPasscode) {
+    return {configured: true, needsSetup: false, source: 'env', storedHashJson: null};
+  }
+  const storedHashJson = await getAdminConfigValue(env.DB, 'admin_hash');
+  if (storedHashJson) {
+    return {configured: true, needsSetup: false, source: 'claimed', storedHashJson};
+  }
+  return {configured: false, needsSetup: true, source: 'none', storedHashJson: null};
+}
+
+async function issueWorkerAdminToken(
+  env: Env,
+  source: 'env' | 'claimed'
+): Promise<{token: string; expiresAt: number}> {
+  const key = await getWorkerSigningKey(env);
+  const epoch = await getSessionEpoch(env.DB);
+  const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
+  const payload = {role: 'admin', src: source, exp: expiresAt, epoch};
+  const payloadB64 = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadB64));
+  const sigB64 = bytesToBase64Url(new Uint8Array(sigBuf));
+  return {token: `${payloadB64}.${sigB64}`, expiresAt};
+}
+
+async function verifyWorkerAdminRequest(request: Request, env: Env): Promise<boolean> {
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
+  const token = authHeader.slice(7).trim();
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return false;
+  const payloadB64 = token.slice(0, dotIdx);
+  const sigB64 = token.slice(dotIdx + 1);
+  if (!payloadB64 || !sigB64) return false;
+
+  try {
+    const key = await getWorkerSigningKey(env);
+    const sigBytes = base64UrlToBytes(sigB64);
+    const sigCopy = new Uint8Array(sigBytes.byteLength);
+    sigCopy.set(sigBytes);
+    const ok = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      sigCopy,
+      new TextEncoder().encode(payloadB64)
+    );
+    if (!ok) return false;
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payloadB64))) as {
+      role?: string;
+      exp?: number;
+      epoch?: number;
+    };
+    if (payload.role !== 'admin') return false;
+    if (typeof payload.exp !== 'number' || payload.exp <= Date.now()) return false;
+    const currentEpoch = await getSessionEpoch(env.DB);
+    if (payload.epoch !== currentEpoch) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -623,8 +1127,309 @@ export default {
     }
 
     try {
+      if (pathname === '/api/auth/status' && request.method === 'GET') {
+        const state = await getWorkerAuthState(env);
+        const authenticated = await verifyWorkerAdminRequest(request, env);
+        return jsonResponse(
+          {
+            configured: state.configured,
+            needsSetup: state.needsSetup,
+            authenticated,
+            source: state.source,
+          },
+          200,
+          {'Cache-Control': 'no-store'}
+        );
+      }
+
+      if (pathname === '/api/auth/setup' && request.method === 'POST') {
+        if (env.ADMIN_PASSCODE?.trim()) {
+          return jsonResponse(
+            {error: 'Admin access is already configured via server secret.'},
+            409,
+            {'Cache-Control': 'no-store'}
+          );
+        }
+        let body: {passcode?: unknown} = {};
+        try {
+          body = (await request.json()) as {passcode?: unknown};
+        } catch {
+          return jsonResponse({error: 'Invalid JSON request body.'}, 400, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        const rawPasscode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
+        if (rawPasscode.length < 8) {
+          return jsonResponse({error: 'Choose a password with at least 8 characters.'}, 400, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        if (rawPasscode.length > 128) {
+          return jsonResponse({error: 'Password exceeds 128 characters.'}, 400, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        await ensureAdminConfigTable(env.DB);
+        const salt = new Uint8Array(16);
+        crypto.getRandomValues(salt);
+        const hashHex = await derivePbkdf2Hex(rawPasscode, salt);
+        const recordJson = JSON.stringify({
+          algorithm: 'pbkdf2-sha256',
+          iterations: PBKDF2_ITERATIONS,
+          salt: bytesToHex(salt),
+          hash: hashHex,
+          createdAt: new Date().toISOString(),
+        });
+        const result = (await env.DB.prepare(
+          `INSERT OR IGNORE INTO admin_config (key, value, updated_at) VALUES ('admin_hash', ?, ?)`
+        )
+          .bind(recordJson, new Date().toISOString())
+          .run()) as {meta?: {changes?: number}};
+        if (!result?.meta?.changes) {
+          return jsonResponse({error: 'Admin password has already been claimed.'}, 409, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        const {token, expiresAt} = await issueWorkerAdminToken(env, 'claimed');
+        return jsonResponse({token, expiresAt, source: 'claimed'}, 201, {
+          'Cache-Control': 'no-store',
+        });
+      }
+
+      if (pathname === '/api/auth/login' && request.method === 'POST') {
+        const state = await getWorkerAuthState(env);
+        if (!state.configured) {
+          return jsonResponse(
+            {error: 'No admin password is set yet. Complete setup first.'},
+            409,
+            {'Cache-Control': 'no-store'}
+          );
+        }
+        let body: {passcode?: unknown} = {};
+        try {
+          body = (await request.json()) as {passcode?: unknown};
+        } catch {
+          return jsonResponse({error: 'Invalid JSON request body.'}, 400, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        const rawPasscode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
+        if (!rawPasscode) {
+          return jsonResponse({error: 'Enter the admin password.'}, 400, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        let ok = false;
+        let source: 'env' | 'claimed' = 'claimed';
+        const envPasscode = env.ADMIN_PASSCODE?.trim() || '';
+        if (envPasscode) {
+          const [a, b] = await Promise.all([sha256Bytes(rawPasscode), sha256Bytes(envPasscode)]);
+          ok = timingSafeEqualBytes(a, b);
+          source = 'env';
+        } else if (state.storedHashJson) {
+          try {
+            const parsed = JSON.parse(state.storedHashJson) as {
+              salt?: string;
+              hash?: string;
+            };
+            if (parsed.salt && parsed.hash) {
+              const derivedHex = await derivePbkdf2Hex(rawPasscode, hexToBytes(parsed.salt));
+              ok = timingSafeEqualBytes(hexToBytes(derivedHex), hexToBytes(parsed.hash));
+              source = 'claimed';
+            }
+          } catch {
+            ok = false;
+          }
+        }
+        if (!ok) {
+          return jsonResponse({error: 'Invalid admin password.'}, 401, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        const {token, expiresAt} = await issueWorkerAdminToken(env, source);
+        return jsonResponse({token, expiresAt, source}, 200, {'Cache-Control': 'no-store'});
+      }
+
+      if (pathname === '/api/auth/logout' && request.method === 'POST') {
+        const authenticated = await verifyWorkerAdminRequest(request, env);
+        if (authenticated) {
+          await bumpSessionEpoch(env.DB);
+        }
+        return jsonResponse({ok: true}, 200, {'Cache-Control': 'no-store'});
+      }
+
       if (pathname === '/api/meta') {
-        return jsonResponse(LEXICON_META, 200, {'Cache-Control': 'no-store'});
+        const dmHeadwords = await getCustomEntryCount(env.DB);
+        return jsonResponse({...LEXICON_META, dmHeadwords}, 200, {'Cache-Control': 'no-store'});
+      }
+
+      if (pathname === '/api/custom-entries') {
+        if (request.method === 'GET') {
+          try {
+            const {results} = await env.DB.prepare(
+              `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
+               FROM custom_entries ORDER BY wylie_lower ASC`
+            ).all<DbCustomEntry>();
+            return jsonResponse(
+              {
+                entries: results.map((r) => ({
+                  wylie: r.wylie,
+                  wylieLower: r.wylie_lower,
+                  tibetan: r.tibetan,
+                  letter: r.letter,
+                  syllableCount: r.syllable_count,
+                  definition: r.definition,
+                  preview: r.preview,
+                  createdAt: r.created_at,
+                })),
+                total: results.length,
+              },
+              200,
+              {'Cache-Control': 'no-store'}
+            );
+          } catch {
+            return jsonResponse({entries: [], total: 0}, 200, {'Cache-Control': 'no-store'});
+          }
+        }
+
+        if (request.method === 'POST') {
+          if (!(await verifyWorkerAdminRequest(request, env))) {
+            return jsonResponse({error: 'Admin sign-in required.'}, 401, {
+              'Cache-Control': 'no-store',
+            });
+          }
+          let body: {wylie?: unknown; definition?: unknown} = {};
+          try {
+            body = (await request.json()) as {wylie?: unknown; definition?: unknown};
+          } catch {
+            return jsonResponse({error: 'Invalid JSON request body.'}, 400);
+          }
+
+          const rawWylie = typeof body.wylie === 'string' ? body.wylie.trim() : '';
+          const rawDef = typeof body.definition === 'string' ? body.definition.trim() : '';
+
+          if (!rawWylie) {
+            return jsonResponse({error: 'Enter a Tibetan or Wylie term to save.'}, 400);
+          }
+          if (rawWylie.length > 240) {
+            return jsonResponse({error: 'Term exceeds 240 characters.'}, 400);
+          }
+          if (!rawDef) {
+            return jsonResponse({error: 'Enter a Dharmamitra definition before saving.'}, 400);
+          }
+          if (rawDef.length > 4000) {
+            return jsonResponse({error: 'Definition exceeds 4,000 characters.'}, 400);
+          }
+
+          const wylie = cleanWylieKey(
+            TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : rawWylie
+          )
+            .replace(/[/;,.:!?()[\]]+$/g, '')
+            .trim();
+          if (!wylie) {
+            return jsonResponse({error: 'Could not normalize term to Wylie.'}, 400);
+          }
+          const wylieLower = wylie.toLowerCase();
+
+          // Strict check across ALL 4 built-in lexicons regardless of active scope filters
+          const existingBuiltIn = await env.DB.prepare(
+            'SELECT wylie FROM entries WHERE wylie = ? OR wylie_lower = ? LIMIT 1'
+          )
+            .bind(wylie, wylieLower)
+            .first<{wylie: string}>();
+          if (existingBuiltIn) {
+            return jsonResponse(
+              {
+                error: `"${existingBuiltIn.wylie}" already exists in the built-in dictionaries.`,
+                existsInBuiltIn: true,
+                wylie: existingBuiltIn.wylie,
+              },
+              409
+            );
+          }
+
+          await ensureCustomEntriesTable(env.DB);
+          const existingDm = await env.DB.prepare(
+            'SELECT wylie FROM custom_entries WHERE wylie_lower = ? LIMIT 1'
+          )
+            .bind(wylieLower)
+            .first<{wylie: string}>();
+          if (existingDm) {
+            return jsonResponse(
+              {
+                error: `"${existingDm.wylie}" is already saved under Dharmamitra.`,
+                alreadySaved: true,
+                wylie: existingDm.wylie,
+              },
+              409
+            );
+          }
+
+          const tibetan = toTibetan(wylie);
+          const letter = getLetterBucket(wylieLower);
+          const syllableCount = wylie.split(/\s+/).filter(Boolean).length || 1;
+          const preview = truncateDmPreview(rawDef, 135);
+          const createdAt = new Date().toISOString();
+
+          await env.DB.prepare(
+            `INSERT INTO custom_entries (wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at)
+             VALUES (?, ?, ?, ?, ?, 'dharmamitra', ?, ?, ?)`
+          )
+            .bind(wylie, wylieLower, tibetan, letter, syllableCount, rawDef, preview, createdAt)
+            .run();
+
+          const dmHeadwords = await getCustomEntryCount(env.DB);
+          return jsonResponse(
+            {
+              entry: {
+                wylie,
+                wylieLower,
+                tibetan,
+                letter,
+                syllableCount,
+                definition: rawDef,
+                preview,
+                createdAt,
+              },
+              dmHeadwords,
+            },
+            201
+          );
+        }
+
+        if (request.method === 'DELETE') {
+          if (!(await verifyWorkerAdminRequest(request, env))) {
+            return jsonResponse({error: 'Admin sign-in required.'}, 401, {
+              'Cache-Control': 'no-store',
+            });
+          }
+          const rawWylie = (searchParams.get('wylie') ?? '').trim();
+          if (!rawWylie) {
+            return jsonResponse({error: 'Missing wylie query parameter.'}, 400);
+          }
+          const queryWylie = TIBETAN_REGEX.test(rawWylie)
+            ? toWylieFromInput(rawWylie)
+            : cleanWylieKey(rawWylie);
+          try {
+            const existing = await env.DB.prepare(
+              'SELECT wylie, wylie_lower FROM custom_entries WHERE wylie_lower = ? LIMIT 1'
+            )
+              .bind(queryWylie.toLowerCase())
+              .first<{wylie: string; wylie_lower: string}>();
+            if (!existing) {
+              return jsonResponse({error: 'Dharmamitra entry not found.'}, 404);
+            }
+            await env.DB.prepare('DELETE FROM custom_entries WHERE wylie_lower = ?')
+              .bind(existing.wylie_lower)
+              .run();
+            const dmHeadwords = await getCustomEntryCount(env.DB);
+            return jsonResponse({deleted: existing.wylie, dmHeadwords}, 200);
+          } catch {
+            return jsonResponse({error: 'Dharmamitra entry not found.'}, 404);
+          }
+        }
+
+        return jsonResponse({error: 'Method not allowed.'}, 405);
       }
 
       if (pathname === '/api/search') {
@@ -648,12 +1453,15 @@ export default {
         const normalizedQuery = isTibetan ? toWylieFromInput(rawQ) : cleanWylieKey(rawQ);
         const queryLower = normalizedQuery.toLowerCase();
 
+        const searchHeaders =
+          dict === 'all' || dict === 'dm' ? {'Cache-Control': 'no-store'} : CACHE_SHORT;
+
         if (mode === 'english' && !isTibetan) {
           const data = await searchEnglish(env.DB, rawQ, dict, limit, offset);
           return jsonResponse(
             {query: rawQ, normalizedQuery, detectedMode: 'english', ...data},
             200,
-            CACHE_SHORT
+            searchHeaders
           );
         }
 
@@ -667,7 +1475,7 @@ export default {
               ...data,
             },
             200,
-            CACHE_SHORT
+            searchHeaders
           );
         }
 
@@ -676,7 +1484,7 @@ export default {
           return jsonResponse(
             {query: rawQ, normalizedQuery, detectedMode: 'wylie', ...wylieData},
             200,
-            CACHE_SHORT
+            searchHeaders
           );
         }
 
@@ -685,14 +1493,14 @@ export default {
           return jsonResponse(
             {query: rawQ, normalizedQuery, detectedMode: 'english', ...englishData},
             200,
-            CACHE_SHORT
+            searchHeaders
           );
         }
 
         return jsonResponse(
           {query: rawQ, normalizedQuery, detectedMode: 'wylie', ...wylieData},
           200,
-          CACHE_SHORT
+          searchHeaders
         );
       }
 
@@ -709,9 +1517,70 @@ export default {
           .first<DbEntryFull>();
 
         if (!row) {
+          const dmMap = await fetchCustomByWylieLowerBatch(env.DB, [queryWylie.toLowerCase()]);
+          const dm = dmMap.get(queryWylie.toLowerCase());
+          if (dm) {
+            const prefix = dm.wylie.toLowerCase() + ' ';
+            const syllables = dm.wylie.toLowerCase().split(/\s+/).filter(Boolean);
+            const compCandidates = syllables.length > 1 ? Array.from(new Set(syllables)) : [];
+            const [compLookup, compoundsRes] = await Promise.all([
+              compCandidates.length > 0
+                ? fetchByWylieLowerBatch(env.DB, compCandidates)
+                : Promise.resolve(new Map<string, DbEntrySummary>()),
+              env.DB.prepare(
+                `SELECT ${SUMMARY_COLS}
+                 FROM entries e
+                 WHERE e.wylie_lower >= ? AND e.wylie_lower < ?
+                 ORDER BY e.syllable_count ASC, e.source_count DESC, LENGTH(e.wylie_lower) ASC
+                 LIMIT 18`
+              )
+                .bind(prefix, prefix + '\uffff')
+                .all<DbEntrySummary>(),
+            ]);
+            return jsonResponse(
+              {
+                wylie: dm.wylie,
+                tibetan: dm.tibetan,
+                inRy: false,
+                inIw: false,
+                in84000: false,
+                inTcm: false,
+                inDm: true,
+                inAll: false,
+                ry: [],
+                iw: [],
+                tcm: [],
+                dm: [dm.definition],
+                dmCreatedAt: dm.created_at,
+                e84Entries: [],
+                e84Sanskrit: [],
+                e84Synonyms: [],
+                syllableCount: dm.syllable_count,
+                crossRefs: {},
+                relatedCompounds: compoundsRes.results.map((r) =>
+                  rowToSearchHit(r, 'all', 'prefix')
+                ),
+                componentTerms: compCandidates
+                  .map((c) => compLookup.get(c))
+                  .filter((r): r is DbEntrySummary => Boolean(r))
+                  .slice(0, 12)
+                  .map((r) => ({
+                    wylie: r.wylie,
+                    tibetan: r.tibetan,
+                    inRy: r.in_ry === 1,
+                    inIw: r.in_iw === 1,
+                    in84000: r.in_84000 === 1,
+                    inTcm: r.in_tcm === 1,
+                    preview: r.preview_ry || r.preview_iw || r.preview_84000 || r.preview_tcm,
+                  })),
+              },
+              200,
+              {'Cache-Control': 'no-store'}
+            );
+          }
           return jsonResponse(
             {
-              error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, or Tshig Mdzod Chen Mo.',
+              error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, or Dharmamitra.',
               wylie: queryWylie,
               tibetan: toTibetan(queryWylie),
             },
@@ -838,38 +1707,90 @@ export default {
         const limit = Math.min(120, Math.max(1, Number(searchParams.get('limit')) || 48));
         const offset = Math.max(0, Number(searchParams.get('offset')) || 0);
 
-        const dictClause = dictWhereClause(dict, 'e');
-        const whereParts = ['e.letter = ?', dictClause];
-        const params: unknown[] = [letter];
+        let builtInTotal = 0;
+        let combined: SearchHit[] = [];
+        if (dict !== 'dm') {
+          const dictClause = dictWhereClause(dict, 'e');
+          const whereParts = ['e.letter = ?', dictClause];
+          const params: unknown[] = [letter];
 
-        if (prefix) {
-          whereParts.push('e.wylie_lower >= ? AND e.wylie_lower < ?');
-          params.push(prefix, prefix + '\uffff');
+          if (prefix) {
+            whereParts.push('e.wylie_lower >= ? AND e.wylie_lower < ?');
+            params.push(prefix, prefix + '\uffff');
+          }
+          const whereSql = whereParts.join(' AND ');
+
+          const [countRow, pageRes] = await Promise.all([
+            env.DB.prepare(`SELECT COUNT(*) AS total FROM entries e WHERE ${whereSql}`)
+              .bind(...params)
+              .first<{total: number}>(),
+            env.DB.prepare(
+              `SELECT ${SUMMARY_COLS} FROM entries e WHERE ${whereSql} ORDER BY e.wylie_lower ASC LIMIT ? OFFSET ?`
+            )
+              .bind(...params, limit, offset)
+              .all<DbEntrySummary>(),
+          ]);
+          builtInTotal = Number(countRow?.total ?? 0);
+          combined = pageRes.results.map((r) => rowToSearchHit(r, dict, 'exact'));
         }
-        const whereSql = whereParts.join(' AND ');
 
-        const [countRow, pageRes] = await Promise.all([
-          env.DB.prepare(`SELECT COUNT(*) AS total FROM entries e WHERE ${whereSql}`)
-            .bind(...params)
-            .first<{total: number}>(),
-          env.DB.prepare(
-            `SELECT ${SUMMARY_COLS} FROM entries e WHERE ${whereSql} ORDER BY e.wylie_lower ASC LIMIT ? OFFSET ?`
-          )
-            .bind(...params, limit, offset)
-            .all<DbEntrySummary>(),
-        ]);
+        if (dict === 'all' || dict === 'dm') {
+          try {
+            const dmWhere = prefix
+              ? 'letter = ? AND wylie_lower >= ? AND wylie_lower < ?'
+              : 'letter = ?';
+            const dmParams = prefix ? [letter, prefix, prefix + '\uffff'] : [letter];
+            const dmRes = await env.DB.prepare(
+              `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
+               FROM custom_entries WHERE ${dmWhere} ORDER BY wylie_lower ASC LIMIT ? OFFSET ?`
+            )
+              .bind(...dmParams, dict === 'dm' ? limit : 20, dict === 'dm' ? offset : 0)
+              .all<DbCustomEntry>();
+            const dmCountRow = await env.DB.prepare(
+              `SELECT COUNT(*) AS total FROM custom_entries WHERE ${dmWhere}`
+            )
+              .bind(...dmParams)
+              .first<{total: number}>();
+            const dmTotal = Number(dmCountRow?.total ?? 0);
+            if (dict === 'dm') {
+              return jsonResponse(
+                {
+                  letter,
+                  dict,
+                  total: dmTotal,
+                  offset,
+                  limit,
+                  results: dmRes.results.map((r) => customRowToSearchHit(r, 'exact')),
+                },
+                200,
+                {'Cache-Control': 'no-store'}
+              );
+            }
+            if (dmRes.results.length > 0 && offset === 0) {
+              builtInTotal += dmTotal;
+              combined = [
+                ...combined,
+                ...dmRes.results.map((r) => customRowToSearchHit(r, 'exact')),
+              ]
+                .sort((a, b) => a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase()))
+                .slice(0, limit);
+            }
+          } catch {
+            // custom_entries may not exist yet
+          }
+        }
 
         return jsonResponse(
           {
             letter,
             dict,
-            total: Number(countRow?.total ?? 0),
+            total: builtInTotal,
             offset,
             limit,
-            results: pageRes.results.map((r) => rowToSearchHit(r, dict, 'exact')),
+            results: combined,
           },
           200,
-          CACHE_LONG
+          dict === 'all' ? {'Cache-Control': 'no-store'} : CACHE_LONG
         );
       }
 
@@ -890,7 +1811,11 @@ export default {
         }
         const sources = parseActiveDicts(searchParams.get('dicts') ?? '');
         const data = await handleAnalyze(env.DB, text, sources);
-        return jsonResponse(data, 200, CACHE_SHORT);
+        return jsonResponse(
+          data,
+          200,
+          sources.has('dm') ? {'Cache-Control': 'no-store'} : CACHE_SHORT
+        );
       }
 
       if (pathname === '/api/explain') {

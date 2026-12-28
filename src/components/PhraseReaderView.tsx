@@ -3,11 +3,13 @@ import {
   ArrowRight,
   Bookmark,
   BookmarkCheck,
+  BookmarkPlus,
   BookOpenText,
   Check,
   Loader2,
   RefreshCw,
   RotateCcw,
+  X,
 } from 'lucide-react';
 import type {
   AnalysisSegment,
@@ -22,7 +24,7 @@ import {apiFetch} from '../lib/api';
 import {loadRecentPhrases, saveRecentPhrases} from '../lib/storage';
 import {EntryCanvas} from './EntryCanvas';
 
-type LexiconId = 'ry' | 'iw' | '84000' | 'tcm';
+type LexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
 
 const ALL_LEXICONS: ReadonlyArray<{
   id: LexiconId;
@@ -53,6 +55,12 @@ const ALL_LEXICONS: ReadonlyArray<{
     activeClass:
       'bg-[#7C4A03]/10 text-[#7C4A03] border-[#7C4A03]/40 dark:bg-[#E5B567]/15 dark:text-[#E5B567] dark:border-[#E5B567]/45',
   },
+  {
+    id: 'dm',
+    label: 'Dharmamitra',
+    activeClass:
+      'bg-[#2F5D50]/10 text-[#2F5D50] border-[#2F5D50]/40 dark:bg-[#7EB8A6]/15 dark:text-[#7EB8A6] dark:border-[#7EB8A6]/45',
+  },
 ];
 
 const EXAMPLE_PASSAGES = [
@@ -82,17 +90,82 @@ interface PhraseReaderViewProps {
   onOpenInDictionary: (wylie: string) => void;
   onToggleBookmark: (entry: EntryDetail) => void;
   onToggleSaveExplanation: (item: ExplainResponse) => void;
+  onCustomEntriesChanged?: (dmHeadwords: number) => void;
+  isAdmin?: boolean;
+  onRequireAdmin?: () => void;
+  onAuthExpired?: () => void;
 }
 
 function normalizeWylieLookup(raw: string): string {
   return raw.trim().replace(/[/_.,;:!?]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
 }
 
+const NON_TERM_ITALICS = new Set([
+  'lit',
+  'lit.',
+  'note',
+  'notes',
+  'i.e.',
+  'e.g.',
+  'cf.',
+  'etc.',
+  'meaning',
+  'translation',
+  'literally',
+  'grammar',
+  'context',
+  'example',
+  'emphasis',
+  'tibetan',
+  'sanskrit',
+  'english',
+]);
+
+function isPlausibleCustomTerm(raw: string): boolean {
+  const cleaned = raw.trim().replace(/[/_.,;:!?]+$/g, '').trim();
+  if (!cleaned || cleaned.length > 80) return false;
+  if (NON_TERM_ITALICS.has(cleaned.toLowerCase())) return false;
+  if (/[?!]/.test(cleaned)) return false;
+  const wordCount = cleaned.split(/\s+/).filter(Boolean).length;
+  if (wordCount === 0 || wordCount > 7) return false;
+  if (/[\u0F00-\u0FFF]/.test(cleaned)) return true;
+  return /^[a-zA-Z'’\-/\s]+$/.test(cleaned);
+}
+
+function extractBulletGloss(lineText: string, term: string): string {
+  const trimmedLine = lineText.trim();
+  if (!trimmedLine) return '';
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stripMd = (s: string) =>
+    s
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  // Match pattern like "*term* (tibetan): gloss" or "*term* — gloss" or "*term* means gloss"
+  const afterTermRegex = new RegExp(
+    `\\*?${escaped}\\*?(?:\\s*\\([^)]*\\))?\\s*(?::|—|–|-|=|means|refers to|denotes|signifies|translates? as|is)\\s+(.+)$`,
+    'i'
+  );
+  const matched = trimmedLine.match(afterTermRegex);
+  if (matched?.[1]) {
+    return stripMd(matched[1]);
+  }
+  const cleanedFull = stripMd(trimmedLine);
+  if (cleanedFull.toLowerCase() === term.trim().toLowerCase()) {
+    return '';
+  }
+  return cleanedFull;
+}
+
 function renderInlineMarkdown(
   text: string,
   segmentLookup: Map<string, AnalysisSegment>,
   onLookupTerm: (seg: AnalysisSegment | string) => void,
-  keyPrefix: string
+  keyPrefix: string,
+  onSaveTerm?: (wylie: string, suggestedDef: string) => void,
+  lineContext?: string
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
   const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
@@ -120,13 +193,41 @@ function renderInlineMarkdown(
       const norm = normalizeWylieLookup(inner);
       const matchedSeg = segmentLookup.get(norm);
       if (matchedSeg) {
+        const isDmOnly =
+          Boolean(matchedSeg.inDm) &&
+          !matchedSeg.inRy &&
+          !matchedSeg.inIw &&
+          !matchedSeg.in84000 &&
+          !matchedSeg.inTcm;
         nodes.push(
           <button
             key={`${keyPrefix}-i-${partIdx++}`}
             type="button"
             onClick={() => onLookupTerm(matchedSeg)}
-            title={`Look up "${matchedSeg.wylie}" in selected lexicons`}
-            className="italic text-[#8B261D] dark:text-[#E28376] underline decoration-[#8B261D]/40 dark:decoration-[#E28376]/40 decoration-dotted underline-offset-4 hover:decoration-solid transition-colors cursor-pointer"
+            title={
+              isDmOnly
+                ? `Look up "${matchedSeg.wylie}" in Dharmamitra`
+                : `Look up "${matchedSeg.wylie}" in selected lexicons`
+            }
+            className={`italic underline decoration-dotted underline-offset-4 hover:decoration-solid transition-colors cursor-pointer ${
+              isDmOnly
+                ? 'text-[#2F5D50] dark:text-[#7EB8A6] decoration-[#2F5D50]/45 dark:decoration-[#7EB8A6]/45'
+                : 'text-[#8B261D] dark:text-[#E28376] decoration-[#8B261D]/40 dark:decoration-[#E28376]/40'
+            }`}
+          >
+            {inner}
+          </button>
+        );
+      } else if (onSaveTerm && isPlausibleCustomTerm(inner)) {
+        const suggestedDef =
+          lineContext !== undefined ? extractBulletGloss(lineContext, inner) : '';
+        nodes.push(
+          <button
+            key={`${keyPrefix}-i-${partIdx++}`}
+            type="button"
+            onClick={() => onSaveTerm(inner, suggestedDef)}
+            title={`Not in selected dictionaries — save "${inner}" to Dharmamitra`}
+            className="italic text-[#2F5D50] dark:text-[#7EB8A6] underline decoration-[#2F5D50]/45 dark:decoration-[#7EB8A6]/45 decoration-dotted underline-offset-4 hover:decoration-solid transition-colors cursor-pointer"
           >
             {inner}
           </button>
@@ -157,7 +258,8 @@ const EXPLAIN_HEADING_REGEX =
 function renderExplainMarkdown(
   content: string,
   segmentLookup: Map<string, AnalysisSegment>,
-  onLookupTerm: (seg: AnalysisSegment | string) => void
+  onLookupTerm: (seg: AnalysisSegment | string) => void,
+  onSaveTerm?: (wylie: string, suggestedDef: string) => void
 ): ReactNode {
   const rawLines = content.split('\n');
   const items: Array<{key: string; text: string}> = [];
@@ -215,7 +317,14 @@ function renderExplainMarkdown(
           key={item.key}
           className="text-[14.5px] leading-relaxed text-[#44403C] dark:text-[#D6CFC5] pl-0.5"
         >
-          {renderInlineMarkdown(item.text, segmentLookup, onLookupTerm, item.key)}
+          {renderInlineMarkdown(
+            item.text,
+            segmentLookup,
+            onLookupTerm,
+            item.key,
+            onSaveTerm,
+            item.text
+          )}
         </li>
       ))}
     </ul>
@@ -231,9 +340,19 @@ export function PhraseReaderView({
   onOpenInDictionary,
   onToggleBookmark,
   onToggleSaveExplanation,
+  onCustomEntriesChanged,
+  isAdmin = false,
+  onRequireAdmin,
+  onAuthExpired,
 }: PhraseReaderViewProps) {
   const [input, setInput] = useState(EXAMPLE_PASSAGES[1].tibetan);
-  const [selectedDicts, setSelectedDicts] = useState<LexiconId[]>(['ry', 'iw', '84000', 'tcm']);
+  const [selectedDicts, setSelectedDicts] = useState<LexiconId[]>([
+    'ry',
+    'iw',
+    '84000',
+    'tcm',
+    'dm',
+  ]);
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [selectedSegment, setSelectedSegment] = useState<AnalysisSegment | null>(null);
   const [selectedSegmentIdx, setSelectedSegmentIdx] = useState<number | null>(null);
@@ -245,9 +364,14 @@ export function PhraseReaderView({
   const [explainResult, setExplainResult] = useState<ExplainResponse | null>(null);
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
+  const [saveDraft, setSaveDraft] = useState<{wylie: string; definition: string} | null>(null);
+  const [savingCustom, setSavingCustom] = useState(false);
+  const [saveCustomError, setSaveCustomError] = useState<string | null>(null);
+  const [saveCustomNotice, setSaveCustomNotice] = useState<string | null>(null);
   const [recentPhrases, setRecentPhrases] = useState<string[]>(() => loadRecentPhrases());
   const explainRequestIdRef = useRef(0);
   const entryRequestIdRef = useRef(0);
+  const saveFormRef = useRef<HTMLFormElement | null>(null);
   const breakdownScrollRef = useRef<HTMLDivElement | null>(null);
   const segmentBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const scrollSettleTimerRef = useRef<number | null>(null);
@@ -441,7 +565,7 @@ export function PhraseReaderView({
   const runAnalysis = async (
     rawText: string,
     dicts: LexiconId[] = selectedDicts,
-    options?: {preserveExplain?: boolean}
+    options?: {preserveExplain?: boolean; selectWylie?: string}
   ) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
@@ -451,6 +575,9 @@ export function PhraseReaderView({
       setExplainResult(null);
       setExplainError(null);
       setExplaining(false);
+      setSaveDraft(null);
+      setSaveCustomError(null);
+      setSaveCustomNotice(null);
     }
     setAnalyzing(true);
     setAnalyzeError(null);
@@ -473,17 +600,38 @@ export function PhraseReaderView({
       setAnalysis(data);
       recordRecentPhrase(trimmed);
       const resultWordCount = data.segments.filter((s) => !s.isPunctuation).length;
+      const preferredLower = options?.selectWylie?.trim().toLowerCase();
+      const preferredIdx = preferredLower
+        ? data.segments.findIndex(
+            (s) => !s.isPunctuation && s.wylie.toLowerCase() === preferredLower
+          )
+        : -1;
       const firstMatchIdx = data.segments.findIndex((s) => !s.isPunctuation && s.found);
       const firstMatch = firstMatchIdx >= 0 ? data.segments[firstMatchIdx] : undefined;
       window.requestAnimationFrame(() => {
         if (breakdownScrollRef.current) {
           breakdownScrollRef.current.scrollLeft = 0;
         }
-        if (!(data.exactMatch && resultWordCount > 1) && firstMatchIdx > 0) {
-          scrollSegmentToLeft(firstMatchIdx, 'auto');
+        const scrollTarget =
+          preferredIdx > 0
+            ? preferredIdx
+            : !(data.exactMatch && resultWordCount > 1) && firstMatchIdx > 0
+            ? firstMatchIdx
+            : -1;
+        if (scrollTarget > 0) {
+          scrollSegmentToLeft(scrollTarget, 'auto');
         }
       });
-      if (data.exactMatch && resultWordCount > 1) {
+      if (preferredLower && data.exactMatch?.wylie.toLowerCase() === preferredLower) {
+        setSelectedSegment(data.exactMatch);
+        setSelectedSegmentIdx(-1);
+        await loadSegmentEntry(data.exactMatch.wylie);
+      } else if (preferredIdx >= 0) {
+        const preferredSeg = data.segments[preferredIdx];
+        setSelectedSegment(preferredSeg);
+        setSelectedSegmentIdx(preferredIdx);
+        await loadSegmentEntry(preferredSeg.wylie);
+      } else if (data.exactMatch && resultWordCount > 1) {
         setSelectedSegment(data.exactMatch);
         setSelectedSegmentIdx(-1);
         await loadSegmentEntry(data.exactMatch.wylie);
@@ -495,6 +643,8 @@ export function PhraseReaderView({
         setSelectedSegment(data.exactMatch);
         setSelectedSegmentIdx(-1);
         await loadSegmentEntry(data.exactMatch.wylie);
+      } else if (options?.selectWylie) {
+        await loadSegmentEntry(options.selectWylie);
       }
     } catch {
       setAnalyzeError('Could not connect to the dictionary server.');
@@ -546,10 +696,10 @@ export function PhraseReaderView({
   };
 
   const handleSelectAll = () => {
-    const next: LexiconId[] = ['ry', 'iw', '84000', 'tcm'];
+    const next: LexiconId[] = ['ry', 'iw', '84000', 'tcm', 'dm'];
     setSelectedDicts(next);
     if (analysis && input.trim()) {
-      void runAnalysis(input, next);
+      void runAnalysis(input, next, {preserveExplain: true});
     }
   };
 
@@ -565,7 +715,7 @@ export function PhraseReaderView({
     }
     setSelectedDicts(next);
     if (analysis && input.trim()) {
-      void runAnalysis(input, next);
+      void runAnalysis(input, next, {preserveExplain: true});
     }
   };
 
@@ -592,9 +742,116 @@ export function PhraseReaderView({
     handleSegmentClick(target, idx >= 0 ? idx : undefined);
   };
 
+  const handleOpenSaveDraft = (rawWylie: string, suggestedDef = '') => {
+    if (!isAdmin) {
+      onRequireAdmin?.();
+      return;
+    }
+    const cleanedWylie = rawWylie.trim().replace(/[/_.,;:!?]+$/g, '').trim();
+    setSaveDraft({wylie: cleanedWylie, definition: suggestedDef.trim()});
+    setSaveCustomError(null);
+    setSaveCustomNotice(null);
+    window.requestAnimationFrame(() => {
+      saveFormRef.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    });
+  };
+
+  const handleSubmitSaveCustom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!saveDraft) return;
+    const wylie = saveDraft.wylie.trim();
+    const definition = saveDraft.definition.trim();
+    if (!wylie) {
+      setSaveCustomError('Enter a Tibetan or Wylie term to save.');
+      return;
+    }
+    if (!definition) {
+      setSaveCustomError('Enter a Dharmamitra definition before saving.');
+      return;
+    }
+    setSavingCustom(true);
+    setSaveCustomError(null);
+    try {
+      const resp = await apiFetch('/api/custom-entries', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({wylie, definition}),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        error?: string;
+        entry?: {wylie: string};
+        dmHeadwords?: number;
+      };
+      if (resp.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
+      if (!resp.ok) {
+        setSaveCustomError(data.error || 'Could not save entry to Dharmamitra.');
+        return;
+      }
+      const savedWylie = data.entry?.wylie || wylie;
+      if (typeof data.dmHeadwords === 'number') {
+        onCustomEntriesChanged?.(data.dmHeadwords);
+      }
+      setSaveDraft(null);
+      setSaveCustomNotice(`Saved "${savedWylie}" to Dharmamitra.`);
+      const nextDicts: LexiconId[] = selectedDicts.includes('dm')
+        ? selectedDicts
+        : [...selectedDicts, 'dm'];
+      if (nextDicts.length !== selectedDicts.length) {
+        setSelectedDicts(nextDicts);
+      }
+      if (input.trim()) {
+        await runAnalysis(input, nextDicts, {
+          preserveExplain: true,
+          selectWylie: savedWylie,
+        });
+      } else {
+        await loadSegmentEntry(savedWylie);
+      }
+    } catch {
+      setSaveCustomError('Could not connect to the dictionary server.');
+    } finally {
+      setSavingCustom(false);
+    }
+  };
+
+  const handleDeleteCustomEntry = async (wylie: string) => {
+    try {
+      const resp = await apiFetch(
+        `/api/custom-entries?wylie=${encodeURIComponent(wylie)}`,
+        {method: 'DELETE'}
+      );
+      if (resp.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
+      if (!resp.ok) return;
+      const data = (await resp.json().catch(() => ({}))) as {dmHeadwords?: number};
+      if (typeof data.dmHeadwords === 'number') {
+        onCustomEntriesChanged?.(data.dmHeadwords);
+      }
+      setSaveCustomNotice(`Removed "${wylie}" from Dharmamitra.`);
+      if (entry?.wylie.toLowerCase() === wylie.toLowerCase()) {
+        setEntry(null);
+        setEntryError('This Dharmamitra entry was removed.');
+      }
+      if (analysis && input.trim()) {
+        await runAnalysis(input, selectedDicts, {preserveExplain: true});
+      }
+    } catch {
+      // Ignore network failure
+    }
+  };
+
   const segmentLookup = useMemo(() => {
     const map = new Map<string, AnalysisSegment>();
     if (!analysis) return map;
+    if (analysis.exactMatch?.found) {
+      map.set(normalizeWylieLookup(analysis.exactMatch.wylie), analysis.exactMatch);
+      map.set(normalizeWylieLookup(analysis.exactMatch.text), analysis.exactMatch);
+    }
     for (const seg of analysis.segments) {
       if (seg.isPunctuation || !seg.found) continue;
       map.set(normalizeWylieLookup(seg.wylie), seg);
@@ -610,15 +867,18 @@ export function PhraseReaderView({
     const inIw = active.has('iw') && entry.inIw;
     const in84000 = active.has('84000') && entry.in84000;
     const inTcm = active.has('tcm') && entry.inTcm;
+    const inDm = active.has('dm') && Boolean(entry.inDm);
     return {
       ...entry,
       inRy,
       inIw,
       in84000,
       inTcm,
+      inDm,
       ry: inRy ? entry.ry : [],
       iw: inIw ? entry.iw : [],
       tcm: inTcm ? entry.tcm : [],
+      dm: inDm ? entry.dm ?? [] : [],
       e84Entries: in84000 ? entry.e84Entries : [],
       e84Sanskrit: in84000 ? entry.e84Sanskrit : [],
       e84Synonyms: in84000 ? entry.e84Synonyms : [],
@@ -630,13 +890,15 @@ export function PhraseReaderView({
     !scopedEntry!.inRy &&
     !scopedEntry!.inIw &&
     !scopedEntry!.in84000 &&
-    !scopedEntry!.inTcm;
+    !scopedEntry!.inTcm &&
+    !scopedEntry!.inDm;
 
   const scopedTotalSenses = scopedEntry
     ? scopedEntry.ry.length +
       scopedEntry.iw.length +
       scopedEntry.e84Entries.length +
-      scopedEntry.tcm.length
+      scopedEntry.tcm.length +
+      (scopedEntry.dm?.length ?? 0)
     : 0;
 
   const matchedCount =
@@ -750,6 +1012,9 @@ export function PhraseReaderView({
                   setExplainResult(null);
                   setExplainError(null);
                   setExplaining(false);
+                  setSaveDraft(null);
+                  setSaveCustomError(null);
+                  setSaveCustomNotice(null);
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors cursor-pointer"
               >
@@ -904,10 +1169,14 @@ export function PhraseReaderView({
                   </div>
                   <div className="font-display text-2xl sm:text-[26px] leading-snug text-[#1C1917] dark:text-[#F2EFE9]">
                     {renderInlineMarkdown(
-                      explainResult.translation,
+                      explainResult.translation
+                        .replace(/^(?:#{1,6}\s*)?\*{0,2}\s*translation\s*\*{0,2}\s*:\s*\*{0,2}\s*/i, '')
+                        .replace(/^(?:#{1,6}\s*)?\*{0,2}\s*translation\s*\*{0,2}\s*\n+\s*/i, '')
+                        .trim(),
                       segmentLookup,
                       handleExplainTermClick,
-                      'tr'
+                      'tr',
+                      isAdmin ? handleOpenSaveDraft : undefined
                     )}
                   </div>
                 </div>
@@ -917,7 +1186,41 @@ export function PhraseReaderView({
                     {renderExplainMarkdown(
                       explainResult.explanation,
                       segmentLookup,
-                      handleExplainTermClick
+                      handleExplainTermClick,
+                      isAdmin ? handleOpenSaveDraft : undefined
+                    )}
+                  </div>
+                )}
+
+                {analysis && !saveDraft && (
+                  <div className="pt-4 border-t border-stone-200/80 dark:border-stone-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E655D] dark:text-[#A8A095]">
+                    {isAdmin ? (
+                      <>
+                        <span>
+                          Click any dashed green term above to save words absent from the four built-in dictionaries.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSaveDraft('', '')}
+                          className="inline-flex items-center gap-1.5 text-[#2F5D50] dark:text-[#7EB8A6] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <BookmarkPlus className="w-3.5 h-3.5" />
+                          <span>Add Dharmamitra entry</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span>Sign in as admin to save missing terms to Dharmamitra.</span>
+                        {onRequireAdmin && (
+                          <button
+                            type="button"
+                            onClick={onRequireAdmin}
+                            className="inline-flex items-center gap-1.5 text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <span>Admin sign in</span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
@@ -925,6 +1228,118 @@ export function PhraseReaderView({
             )}
           </div>
         </section>
+      )}
+
+      {/* Save confirmation notice */}
+      {saveCustomNotice && !saveDraft && (
+        <div
+          role="status"
+          className="mb-6 flex items-center justify-between gap-3 px-4 py-2.5 text-xs rounded-md border border-[#2F5D50]/35 dark:border-[#7EB8A6]/40 bg-[#2F5D50]/8 dark:bg-[#7EB8A6]/12 text-[#2F5D50] dark:text-[#7EB8A6]"
+        >
+          <span>{saveCustomNotice}</span>
+          <button
+            type="button"
+            onClick={() => setSaveCustomNotice(null)}
+            aria-label="Dismiss message"
+            className="p-0.5 hover:opacity-75 transition-opacity cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Inline Save to Dharmamitra Form */}
+      {isAdmin && saveDraft && (
+        <form
+          ref={saveFormRef}
+          onSubmit={(e) => void handleSubmitSaveCustom(e)}
+          aria-label="Save entry to Dharmamitra"
+          className="mb-8 border border-[#2F5D50]/35 dark:border-[#7EB8A6]/40 bg-white dark:bg-[#1B1815] rounded-md overflow-hidden"
+        >
+          <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-[#2F5D50]/20 dark:border-[#7EB8A6]/25 bg-[#2F5D50]/6 dark:bg-[#7EB8A6]/10">
+            <div className="flex items-center gap-2 text-xs">
+              <BookmarkPlus className="w-3.5 h-3.5 text-[#2F5D50] dark:text-[#7EB8A6]" />
+              <span className="font-medium text-[#1C1917] dark:text-[#F2EFE9]">
+                Save to Dharmamitra
+              </span>
+              <span className="text-[#6E655D] dark:text-[#A8A095] hidden sm:inline">
+                · Only terms absent from all four built-in dictionaries can be saved
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSaveDraft(null);
+                setSaveCustomError(null);
+              }}
+              aria-label="Close save form"
+              className="p-1 text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="p-5 space-y-4">
+            <div>
+              <label
+                htmlFor="dm-term-input"
+                className="block text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] mb-1.5"
+              >
+                Term (Wylie or Tibetan)
+              </label>
+              <input
+                id="dm-term-input"
+                type="text"
+                value={saveDraft.wylie}
+                onChange={(e) =>
+                  setSaveDraft((prev) => (prev ? {...prev, wylie: e.target.value} : prev))
+                }
+                placeholder="e.g. rang bzhin 'od gsal"
+                className="w-full bg-[#FBF9F5] dark:bg-[#141210] border border-stone-300 dark:border-stone-700 rounded px-3 py-2 text-sm text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-stone-400 focus:outline-none focus:border-[#2F5D50] dark:focus:border-[#7EB8A6]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="dm-definition-input"
+                className="block text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] mb-1.5"
+              >
+                Dharmamitra definition
+              </label>
+              <textarea
+                id="dm-definition-input"
+                rows={3}
+                value={saveDraft.definition}
+                onChange={(e) =>
+                  setSaveDraft((prev) => (prev ? {...prev, definition: e.target.value} : prev))
+                }
+                placeholder="Enter the English gloss or explanation from Dharmamitra..."
+                className="w-full resize-y bg-[#FBF9F5] dark:bg-[#141210] border border-stone-300 dark:border-stone-700 rounded px-3 py-2 text-sm text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-stone-400 focus:outline-none focus:border-[#2F5D50] dark:focus:border-[#7EB8A6]"
+              />
+            </div>
+            {saveCustomError && (
+              <p className="text-xs text-[#8B261D] dark:text-[#E28376]">{saveCustomError}</p>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSaveDraft(null);
+                  setSaveCustomError(null);
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingCustom || !saveDraft.wylie.trim() || !saveDraft.definition.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded bg-[#2F5D50] dark:bg-[#7EB8A6] text-[#FBF9F5] dark:text-[#141210] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
+              >
+                {savingCustom && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{savingCustom ? 'Saving…' : 'Save entry'}</span>
+              </button>
+            </div>
+          </div>
+        </form>
       )}
 
       {/* Segmentation Output */}
@@ -976,6 +1391,7 @@ export function PhraseReaderView({
                       !analysis.exactMatch.ryPreview &&
                       !analysis.exactMatch.iwPreview &&
                       !analysis.exactMatch.e84Preview &&
+                      !analysis.exactMatch.dmPreview &&
                       analysis.exactMatch.tcmPreview
                         ? 'font-tibetan text-[13px] leading-[1.6] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2'
                         : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
@@ -984,14 +1400,26 @@ export function PhraseReaderView({
                     {analysis.exactMatch.ryPreview ||
                       analysis.exactMatch.iwPreview ||
                       analysis.exactMatch.e84Preview ||
-                      analysis.exactMatch.tcmPreview}
+                      analysis.exactMatch.tcmPreview ||
+                      analysis.exactMatch.dmPreview}
                   </div>
-                  <div className="text-[10.5px] text-[#8B261D] dark:text-[#E28376] mt-1">
+                  <div
+                    className={`text-[10.5px] mt-1 ${
+                      analysis.exactMatch.inDm &&
+                      !analysis.exactMatch.inRy &&
+                      !analysis.exactMatch.inIw &&
+                      !analysis.exactMatch.in84000 &&
+                      !analysis.exactMatch.inTcm
+                        ? 'text-[#2F5D50] dark:text-[#7EB8A6]'
+                        : 'text-[#8B261D] dark:text-[#E28376]'
+                    }`}
+                  >
                     {formatCompactSource(
                       analysis.exactMatch.inRy,
                       analysis.exactMatch.inIw,
                       analysis.exactMatch.in84000,
-                      analysis.exactMatch.inTcm
+                      analysis.exactMatch.inTcm,
+                      analysis.exactMatch.inDm
                     )}
                   </div>
                 </button>
@@ -1071,18 +1499,39 @@ export function PhraseReaderView({
                     </div>
                     <div
                       className={
-                        seg.found && !seg.ryPreview && !seg.iwPreview && !seg.e84Preview && seg.tcmPreview
+                        seg.found &&
+                        !seg.ryPreview &&
+                        !seg.iwPreview &&
+                        !seg.e84Preview &&
+                        !seg.dmPreview &&
+                        seg.tcmPreview
                           ? 'font-tibetan text-[13px] leading-[1.6] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2'
                           : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
                       }
                     >
                       {seg.found
-                        ? seg.ryPreview || seg.iwPreview || seg.e84Preview || seg.tcmPreview
+                        ? seg.ryPreview ||
+                          seg.iwPreview ||
+                          seg.e84Preview ||
+                          seg.tcmPreview ||
+                          seg.dmPreview
                         : 'No match in selected scope'}
                     </div>
                     {seg.found && (
-                      <div className="text-[10.5px] text-[#8B261D] dark:text-[#E28376] mt-1">
-                        {formatCompactSource(seg.inRy, seg.inIw, seg.in84000, seg.inTcm)}
+                      <div
+                        className={`text-[10.5px] mt-1 ${
+                          seg.inDm && !seg.inRy && !seg.inIw && !seg.in84000 && !seg.inTcm
+                            ? 'text-[#2F5D50] dark:text-[#7EB8A6]'
+                            : 'text-[#8B261D] dark:text-[#E28376]'
+                        }`}
+                      >
+                        {formatCompactSource(
+                          seg.inRy,
+                          seg.inIw,
+                          seg.in84000,
+                          seg.inTcm,
+                          seg.inDm
+                        )}
                       </div>
                     )}
                   </button>
@@ -1106,7 +1555,8 @@ export function PhraseReaderView({
                           scopedEntry.inRy,
                           scopedEntry.inIw,
                           scopedEntry.in84000,
-                          scopedEntry.inTcm
+                          scopedEntry.inTcm,
+                          scopedEntry.inDm
                         )}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -1153,6 +1603,12 @@ export function PhraseReaderView({
                 onForward={() => {}}
                 onSelectTerm={(wylie) => void loadSegmentEntry(wylie)}
                 onToggleBookmark={(target) => onToggleBookmark(entry ?? target)}
+                onRequestSaveCustomEntry={
+                  isAdmin ? (wylie) => handleOpenSaveDraft(wylie, '') : undefined
+                }
+                onDeleteCustomEntry={
+                  isAdmin ? (wylie) => void handleDeleteCustomEntry(wylie) : undefined
+                }
                 compactHeader
               />
             </section>

@@ -1,4 +1,4 @@
-export type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'shared';
+export type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'dm' | 'shared';
 export type SearchMode = 'auto' | 'wylie' | 'english';
 export type ActiveView = 'dictionary' | 'reader' | 'browse' | 'saved' | 'sources';
 export type ScriptDisplay = 'both' | 'tibetan' | 'wylie';
@@ -10,13 +10,15 @@ export interface SearchHit {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inDm?: boolean;
   inAll: boolean;
   ryCount: number;
   iwCount: number;
   e84Count: number;
   tcmCount: number;
+  dmCount?: number;
   preview: string;
-  previewSource: 'ry' | 'iw' | '84000' | 'tcm';
+  previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
   matchType: 'exact' | 'prefix' | 'substring' | 'definition';
 }
 
@@ -42,6 +44,7 @@ export interface ComponentTerm {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inDm?: boolean;
   preview: string;
 }
 
@@ -64,6 +67,7 @@ export interface EntryDetail {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inDm?: boolean;
   inAll: boolean;
   ry: string[];
   iw: string[];
@@ -71,6 +75,8 @@ export interface EntryDetail {
   e84Sanskrit: string[];
   e84Synonyms: E84SynonymLink[];
   tcm: string[];
+  dm?: string[];
+  dmCreatedAt?: string;
   syllableCount: number;
   crossRefs: Record<string, CrossRefInfo>;
   relatedCompounds: SearchHit[];
@@ -90,6 +96,7 @@ export interface LexiconMeta {
   e84Headwords: number;
   tcmEntries: number;
   tcmHeadwords: number;
+  dmHeadwords?: number;
   sharedHeadwords: number;
   letterCounts: Record<string, number>;
   featured: SearchHit[];
@@ -114,11 +121,13 @@ export interface AnalysisSegment {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inDm?: boolean;
   inAll: boolean;
   ryPreview: string;
   iwPreview: string;
   e84Preview: string;
   tcmPreview: string;
+  dmPreview?: string;
 }
 
 export interface AnalyzeResponse {
@@ -137,10 +146,12 @@ export interface SavedBookmark {
   inIw: boolean;
   in84000?: boolean;
   inTcm?: boolean;
+  inDm?: boolean;
   ryPreview: string;
   iwPreview: string;
   e84Preview?: string;
   tcmPreview?: string;
+  dmPreview?: string;
   note: string;
   savedAt: string;
 }
@@ -165,3 +176,9 @@ export interface SavedExplanation {
   savedAt: string;
 }
 
+export interface AuthStatus {
+  configured: boolean;
+  needsSetup: boolean;
+  authenticated: boolean;
+  source: 'env' | 'claimed' | 'none';
+}

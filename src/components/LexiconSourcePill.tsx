@@ -70,6 +70,16 @@ export const DICT_SOURCE_OPTIONS: ReadonlyArray<{
     textClass: 'text-[#7C4A03] dark:text-[#E5B567]',
     dotClass: 'bg-[#7C4A03] dark:bg-[#E5B567]',
   },
+  {
+    id: 'dm',
+    shortLabel: 'DM',
+    label: 'Dharmamitra',
+    pillClass:
+      'bg-[#2F5D50]/10 text-[#2F5D50] border-[#2F5D50]/40 hover:bg-[#2F5D50]/15 hover:border-[#2F5D50]/55 dark:bg-[#7EB8A6]/15 dark:text-[#7EB8A6] dark:border-[#7EB8A6]/45 dark:hover:bg-[#7EB8A6]/22 dark:hover:border-[#7EB8A6]/60 focus-visible:outline-[#2F5D50] dark:focus-visible:outline-[#7EB8A6]',
+    menuSelectedClass: 'bg-[#2F5D50]/8 text-[#2F5D50] dark:bg-[#7EB8A6]/14 dark:text-[#7EB8A6]',
+    textClass: 'text-[#2F5D50] dark:text-[#7EB8A6]',
+    dotClass: 'bg-[#2F5D50] dark:bg-[#7EB8A6]',
+  },
 ];
 
 interface LexiconSourcePillProps {

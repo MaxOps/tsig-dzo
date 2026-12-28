@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {PanelLeft, Search, X} from 'lucide-react';
 import type {
   ActiveView,
+  AuthStatus,
   DictFilter,
   EntryDetail,
   ExplainResponse,
@@ -28,7 +29,8 @@ import {BrowseView} from './components/BrowseView';
 import {SavedView} from './components/SavedView';
 import {SourcesView} from './components/SourcesView';
 import {LexiconSourcePill} from './components/LexiconSourcePill';
-import {apiFetch} from './lib/api';
+import {AdminAuthModal} from './components/AdminAuthModal';
+import {apiFetch, setAdminToken} from './lib/api';
 
 const DEFAULT_ENTRY = 'rig pa';
 
@@ -70,6 +72,16 @@ export default function App() {
   const lastScrollYRef = useRef(0);
   const [resultsDrawerOpen, setResultsDrawerOpen] = useState(false);
 
+  // Admin auth state (session token kept strictly in JS memory)
+  const [authStatus, setAuthStatus] = useState<AuthStatus>({
+    configured: false,
+    needsSetup: false,
+    authenticated: false,
+    source: 'none',
+  });
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalNotice, setAuthModalNotice] = useState<string | null>(null);
+
   // Sync dark mode class on <html>
   useEffect(() => {
     const root = document.documentElement;
@@ -103,7 +115,7 @@ export default function App() {
     [savedExplanations]
   );
 
-  // Load corpus metadata
+  // Load corpus metadata and admin auth status
   useEffect(() => {
     apiFetch('/api/meta')
       .then((r) => (r.ok ? r.json() : null))
@@ -113,6 +125,26 @@ export default function App() {
       .catch(() => {
         // Silent retry unavailable on initial load
       });
+    apiFetch('/api/auth/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: AuthStatus | null) => {
+        if (data) setAuthStatus(data);
+      })
+      .catch(() => {
+        // Ignore initial auth status failure
+      });
+  }, []);
+
+  const handleOpenAdminModal = useCallback((notice?: string) => {
+    setAuthModalNotice(notice ?? null);
+    setAuthModalOpen(true);
+  }, []);
+
+  const handleAuthExpired = useCallback(() => {
+    setAdminToken(null);
+    setAuthStatus((prev) => ({...prev, authenticated: false}));
+    setAuthModalNotice('Your admin session ended. Sign in again to make changes.');
+    setAuthModalOpen(true);
   }, []);
 
   const fetchEntry = useCallback(async (wylie: string) => {
@@ -322,18 +354,52 @@ export default function App() {
         inIw: item.inIw,
         in84000: item.in84000,
         inTcm: item.inTcm,
+        inDm: item.inDm,
         ryPreview: item.ry[0] ? stripMarkupForExport(item.ry[0]).slice(0, 260) : '',
         iwPreview: item.iw[0] ? stripMarkupForExport(item.iw[0]).slice(0, 260) : '',
         e84Preview: item.e84Entries[0]
           ? stripMarkupForExport(item.e84Entries[0].text).slice(0, 260)
           : '',
         tcmPreview: item.tcm[0] ? item.tcm[0].slice(0, 260) : '',
+        dmPreview: item.dm?.[0] ? item.dm[0].slice(0, 260) : '',
         note: '',
         savedAt: new Date().toISOString(),
       };
       return [next, ...prev];
     });
   };
+
+  const refreshMetaCount = useCallback((dmHeadwords: number) => {
+    setMeta((prev) => (prev ? {...prev, dmHeadwords} : prev));
+  }, []);
+
+  const handleDeleteCustomEntry = useCallback(
+    async (wylie: string) => {
+      try {
+        const resp = await apiFetch(
+          `/api/custom-entries?wylie=${encodeURIComponent(wylie)}`,
+          {method: 'DELETE'}
+        );
+        if (resp.status === 401) {
+          handleAuthExpired();
+          return;
+        }
+        if (!resp.ok) return;
+        const data = (await resp.json().catch(() => ({}))) as {dmHeadwords?: number};
+        if (typeof data.dmHeadwords === 'number') {
+          refreshMetaCount(data.dmHeadwords);
+        }
+        if (currentEntryWylieRef.current?.toLowerCase() === wylie.toLowerCase()) {
+          setEntry(null);
+          setEntryError('This Dharmamitra entry was removed.');
+          setMissingTerm(wylie);
+        }
+      } catch {
+        // Ignore network failure
+      }
+    },
+    [handleAuthExpired, refreshMetaCount]
+  );
 
   const handleRemoveBookmark = (wylie: string) => {
     setBookmarks((prev) => prev.filter((b) => b.wylie !== wylie));
@@ -420,7 +486,7 @@ export default function App() {
             Tsig Dzöd
           </button>
 
-          {/* Zone 2: 5 concise single-line nav links */}
+          {/* Zone 2: Primary navigation */}
           <nav
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-6 text-[13.5px] font-medium"
@@ -682,7 +748,13 @@ export default function App() {
                                   </span>
                                 )}
                                 <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                                  {formatCompactSource(hit.inRy, hit.inIw, hit.in84000, hit.inTcm)}
+                                  {formatCompactSource(
+                                    hit.inRy,
+                                    hit.inIw,
+                                    hit.in84000,
+                                    hit.inTcm,
+                                    hit.inDm
+                                  )}
                                 </span>
                               </div>
                               <p className="text-xs font-medium text-[#57534E] dark:text-[#C8C0B4] truncate">
@@ -751,6 +823,11 @@ export default function App() {
                   onForward={handleForward}
                   onSelectTerm={(wylie) => selectTerm(wylie)}
                   onToggleBookmark={handleToggleBookmark}
+                  onDeleteCustomEntry={
+                    authStatus.authenticated
+                      ? (wylie) => void handleDeleteCustomEntry(wylie)
+                      : undefined
+                  }
                 />
               </div>
             </div>
@@ -767,6 +844,10 @@ export default function App() {
             onOpenInDictionary={(wylie) => selectTerm(wylie, {switchToDictionary: true})}
             onToggleBookmark={handleToggleBookmark}
             onToggleSaveExplanation={handleToggleSaveExplanation}
+            onCustomEntriesChanged={refreshMetaCount}
+            isAdmin={authStatus.authenticated}
+            onRequireAdmin={() => handleOpenAdminModal()}
+            onAuthExpired={handleAuthExpired}
           />
         </div>
 
@@ -799,7 +880,22 @@ export default function App() {
       <footer className="border-t border-stone-200 dark:border-stone-800 mt-10">
         <div className="max-w-[1380px] mx-auto px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
           <p>
-            Tsig Dzöd · Rangjung Yeshe, Ives Waldo, 84000 &amp; Tshig Mdzod Chen Mo lexicons ·
+            <button
+              type="button"
+              onClick={() => handleOpenAdminModal()}
+              className={`transition-colors cursor-pointer ${
+                authStatus.authenticated
+                  ? 'text-[#2F5D50] dark:text-[#7EB8A6] hover:underline'
+                  : 'hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
+              }`}
+            >
+              {authStatus.authenticated
+                ? 'Admin (signed in)'
+                : authStatus.needsSetup
+                ? 'Admin setup'
+                : 'Admin'}
+            </button>
+            <span aria-hidden="true" className="mx-2">·</span>
             Copyright remains with respective authors and editors.
           </p>
           <div className="flex items-center gap-5 shrink-0">
@@ -820,6 +916,20 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      <AdminAuthModal
+        open={authModalOpen}
+        status={authStatus}
+        notice={authModalNotice}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthModalNotice(null);
+        }}
+        onAuthChange={(next) => {
+          setAuthStatus(next);
+          setAuthModalNotice(null);
+        }}
+      />
     </div>
   );
 }

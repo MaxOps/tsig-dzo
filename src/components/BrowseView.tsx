@@ -179,7 +179,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
                   </span>
                 )}
                 <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">
-                  {formatCompactSource(item.inRy, item.inIw, item.in84000, item.inTcm)}
+                  {formatCompactSource(item.inRy, item.inIw, item.in84000, item.inTcm, item.inDm)}
                 </span>
               </div>
               {scriptDisplay === 'both' && (

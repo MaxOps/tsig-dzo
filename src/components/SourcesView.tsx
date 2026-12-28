@@ -188,6 +188,19 @@ export function SourcesView({meta}: SourcesViewProps) {
                 converted into Tibetan script and indexed by Tibetan/Wylie headword.
               </dd>
             </div>
+            <div className="flex gap-4">
+              <dt className="font-mono-ref text-xs text-[#2F5D50] dark:text-[#7EB8A6] w-24 shrink-0 pt-0.5">
+                DM
+              </dt>
+              <dd className="text-[#44403C] dark:text-[#C8C0B4]">
+                Saved Dharmamitra definitions for words or compounds not found in any of the four
+                built-in lexicons
+                {meta?.dmHeadwords
+                  ? ` (${meta.dmHeadwords.toLocaleString()} saved)`
+                  : ''}
+                .
+              </dd>
+            </div>
           </dl>
         </div>
 

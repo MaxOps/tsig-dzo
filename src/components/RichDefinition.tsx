@@ -1,7 +1,7 @@
 import type {CrossRefInfo, ScriptDisplay} from '../types';
 import {tokenizeDefinition} from '../lib/textParser';
 
-type LexiconSourceCode = 'RY' | 'IW' | '84000' | 'TCM';
+type LexiconSourceCode = 'RY' | 'IW' | '84000' | 'TCM' | 'DM';
 
 const sourceBadgeClasses: Record<LexiconSourceCode, string> = {
   RY: 'border-[#8B261D]/40 bg-[#8B261D]/10 text-[#8B261D] dark:border-[#D97062]/45 dark:bg-[#D97062]/15 dark:text-[#E28376]',
@@ -9,6 +9,7 @@ const sourceBadgeClasses: Record<LexiconSourceCode, string> = {
   '84000':
     'border-[#1E3A5F]/40 bg-[#1E3A5F]/10 text-[#1E3A5F] dark:border-[#93B5E1]/45 dark:bg-[#93B5E1]/15 dark:text-[#93B5E1]',
   TCM: 'border-[#7C4A03]/40 bg-[#7C4A03]/10 text-[#7C4A03] dark:border-[#E5B567]/45 dark:bg-[#E5B567]/15 dark:text-[#E5B567]',
+  DM: 'border-[#2F5D50]/40 bg-[#2F5D50]/10 text-[#2F5D50] dark:border-[#7EB8A6]/45 dark:bg-[#7EB8A6]/15 dark:text-[#7EB8A6]',
 };
 
 export function LexiconSourceBadge({source}: {source: LexiconSourceCode}) {

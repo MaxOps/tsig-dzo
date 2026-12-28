@@ -89,11 +89,19 @@ export function SavedView({
         escapeCsvCell('entry'),
         escapeCsvCell(b.tibetan),
         escapeCsvCell(b.wylie),
-        escapeCsvCell(formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000), Boolean(b.inTcm))),
+        escapeCsvCell(
+          formatSourceLabel(
+            b.inRy,
+            b.inIw,
+            Boolean(b.in84000),
+            Boolean(b.inTcm),
+            Boolean(b.inDm)
+          )
+        ),
         escapeCsvCell(b.ryPreview),
         escapeCsvCell(b.iwPreview),
         escapeCsvCell(b.e84Preview || ''),
-        escapeCsvCell(b.tcmPreview || ''),
+        escapeCsvCell(b.tcmPreview || b.dmPreview || ''),
         escapeCsvCell(b.note),
       ].join(',')
     );
@@ -124,12 +132,19 @@ export function SavedView({
       for (const b of bookmarks) {
         sections.push(`### ${b.tibetan} (${b.wylie})`);
         sections.push(
-          `Sources: ${formatSourceLabel(b.inRy, b.inIw, Boolean(b.in84000), Boolean(b.inTcm))}`
+          `Sources: ${formatSourceLabel(
+            b.inRy,
+            b.inIw,
+            Boolean(b.in84000),
+            Boolean(b.inTcm),
+            Boolean(b.inDm)
+          )}`
         );
         if (b.ryPreview) sections.push(`- **Rangjung Yeshe:** ${b.ryPreview}`);
         if (b.iwPreview) sections.push(`- **Ives Waldo:** ${b.iwPreview}`);
         if (b.e84Preview) sections.push(`- **84000:** ${b.e84Preview}`);
         if (b.tcmPreview) sections.push(`- **Tshig Mdzod Chen Mo:** ${b.tcmPreview}`);
+        if (b.dmPreview) sections.push(`- **Dharmamitra:** ${b.dmPreview}`);
         if (b.note) sections.push(`- **Notes:** ${b.note}`);
         sections.push('');
       }
@@ -326,7 +341,8 @@ export function SavedView({
                           item.inRy,
                           item.inIw,
                           Boolean(item.in84000),
-                          Boolean(item.inTcm)
+                          Boolean(item.inTcm),
+                          Boolean(item.inDm)
                         )}
                       </p>
                       <div className="flex items-center gap-4 mt-3 text-xs">

@@ -8,3 +8,4 @@ coverage/
 !.env.example
 .wrangler/
 cloudflare/seed/
+data/admin-auth.json

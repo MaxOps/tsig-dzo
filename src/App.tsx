@@ -115,6 +115,65 @@ export default function App() {
     [savedExplanations]
   );
 
+  const {scopedEntry, scopedEntryMissing} = useMemo<{
+    scopedEntry: EntryDetail | null;
+    scopedEntryMissing: boolean;
+  }>(() => {
+    if (!entry || dictFilter === 'all' || dictFilter === 'shared') {
+      return {scopedEntry: entry, scopedEntryMissing: false};
+    }
+
+    const hasSource =
+      (dictFilter === 'ry' && entry.inRy) ||
+      (dictFilter === 'iw' && entry.inIw) ||
+      (dictFilter === '84000' && entry.in84000) ||
+      (dictFilter === 'tcm' && entry.inTcm) ||
+      (dictFilter === 'dm' && Boolean(entry.inDm) && (entry.dm?.length ?? 0) > 0);
+
+    if (!hasSource) {
+      return {scopedEntry: null, scopedEntryMissing: true};
+    }
+
+    const matchesFilter = (item: {
+      inRy: boolean;
+      inIw: boolean;
+      in84000: boolean;
+      inTcm: boolean;
+      inDm?: boolean;
+    }) =>
+      (dictFilter === 'ry' && item.inRy) ||
+      (dictFilter === 'iw' && item.inIw) ||
+      (dictFilter === '84000' && item.in84000) ||
+      (dictFilter === 'tcm' && item.inTcm) ||
+      (dictFilter === 'dm' && Boolean(item.inDm));
+
+    const onlyFlags = {
+      inRy: dictFilter === 'ry',
+      inIw: dictFilter === 'iw',
+      in84000: dictFilter === '84000',
+      inTcm: dictFilter === 'tcm',
+      inDm: dictFilter === 'dm',
+    };
+
+    return {
+      scopedEntry: {
+        ...entry,
+        ...onlyFlags,
+        inAll: false,
+        ry: dictFilter === 'ry' ? entry.ry : [],
+        iw: dictFilter === 'iw' ? entry.iw : [],
+        e84Entries: dictFilter === '84000' ? entry.e84Entries : [],
+        e84Sanskrit: dictFilter === '84000' ? entry.e84Sanskrit : [],
+        e84Synonyms: dictFilter === '84000' ? entry.e84Synonyms : [],
+        tcm: dictFilter === 'tcm' ? entry.tcm : [],
+        dm: dictFilter === 'dm' ? entry.dm : [],
+        componentTerms: entry.componentTerms.filter(matchesFilter),
+        relatedCompounds: entry.relatedCompounds.filter(matchesFilter),
+      },
+      scopedEntryMissing: false,
+    };
+  }, [entry, dictFilter]);
+
   // Load corpus metadata and admin auth status
   useEffect(() => {
     apiFetch('/api/meta')
@@ -585,40 +644,86 @@ export default function App() {
               {/* Quiet Corpus Metadata Line */}
               {meta && (
                 <p className="mt-3.5 text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
-                  <span>
-                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
-                      {meta.ryEntries.toLocaleString()}
-                    </span>{' '}
-                    Rangjung Yeshe
-                  </span>
-                  <span aria-hidden="true" className="mx-2">·</span>
-                  <span>
-                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
-                      {meta.iwEntries.toLocaleString()}
-                    </span>{' '}
-                    Ives Waldo
-                  </span>
-                  <span aria-hidden="true" className="mx-2">·</span>
-                  <span>
-                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
-                      {meta.e84Headwords.toLocaleString()}
-                    </span>{' '}
-                    84000
-                  </span>
-                  <span aria-hidden="true" className="mx-2">·</span>
-                  <span>
-                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
-                      {meta.tcmHeadwords.toLocaleString()}
-                    </span>{' '}
-                    Tshig Mdzod Chen Mo
-                  </span>
-                  <span aria-hidden="true" className="mx-2">·</span>
-                  <span>
-                    <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
-                      {meta.sharedHeadwords.toLocaleString()}
-                    </span>{' '}
-                    in all four
-                  </span>
+                  {dictFilter === 'ry' ? (
+                    <span>
+                      <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                        {meta.ryEntries.toLocaleString()}
+                      </span>{' '}
+                      Rangjung Yeshe
+                    </span>
+                  ) : dictFilter === 'iw' ? (
+                    <span>
+                      <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                        {meta.iwEntries.toLocaleString()}
+                      </span>{' '}
+                      Ives Waldo
+                    </span>
+                  ) : dictFilter === '84000' ? (
+                    <span>
+                      <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                        {meta.e84Headwords.toLocaleString()}
+                      </span>{' '}
+                      84000
+                    </span>
+                  ) : dictFilter === 'tcm' ? (
+                    <span>
+                      <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                        {meta.tcmHeadwords.toLocaleString()}
+                      </span>{' '}
+                      Tshig Mdzod Chen Mo
+                    </span>
+                  ) : dictFilter === 'dm' ? (
+                    <span>
+                      <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                        {(meta.dmHeadwords ?? 0).toLocaleString()}
+                      </span>{' '}
+                      Dharmamitra
+                    </span>
+                  ) : dictFilter === 'shared' ? (
+                    <span>
+                      <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                        {meta.sharedHeadwords.toLocaleString()}
+                      </span>{' '}
+                      in all four
+                    </span>
+                  ) : (
+                    <>
+                      <span>
+                        <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                          {meta.ryEntries.toLocaleString()}
+                        </span>{' '}
+                        Rangjung Yeshe
+                      </span>
+                      <span aria-hidden="true" className="mx-2">·</span>
+                      <span>
+                        <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                          {meta.iwEntries.toLocaleString()}
+                        </span>{' '}
+                        Ives Waldo
+                      </span>
+                      <span aria-hidden="true" className="mx-2">·</span>
+                      <span>
+                        <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                          {meta.e84Headwords.toLocaleString()}
+                        </span>{' '}
+                        84000
+                      </span>
+                      <span aria-hidden="true" className="mx-2">·</span>
+                      <span>
+                        <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                          {meta.tcmHeadwords.toLocaleString()}
+                        </span>{' '}
+                        Tshig Mdzod Chen Mo
+                      </span>
+                      <span aria-hidden="true" className="mx-2">·</span>
+                      <span>
+                        <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                          {meta.sharedHeadwords.toLocaleString()}
+                        </span>{' '}
+                        in all four
+                      </span>
+                    </>
+                  )}
                 </p>
               )}
             </section>
@@ -811,10 +916,17 @@ export default function App() {
               {/* Right Reading Canvas */}
               <div className="lg:col-span-8">
                 <EntryCanvas
-                  entry={entry}
+                  entry={scopedEntryMissing ? null : scopedEntry}
                   loading={loadingEntry}
-                  error={entryError}
-                  missingTerm={missingTerm}
+                  error={
+                    entryError ||
+                    (scopedEntryMissing
+                      ? 'No entry for this term in the selected lexicon.'
+                      : null)
+                  }
+                  missingTerm={
+                    missingTerm || (scopedEntryMissing ? entry?.wylie ?? null : null)
+                  }
                   scriptDisplay={scriptDisplay}
                   isBookmarked={entry ? bookmarkedSet.has(entry.wylie) : false}
                   canGoBack={navIndex > 0}
@@ -822,7 +934,7 @@ export default function App() {
                   onBack={handleBack}
                   onForward={handleForward}
                   onSelectTerm={(wylie) => selectTerm(wylie)}
-                  onToggleBookmark={handleToggleBookmark}
+                  onToggleBookmark={(target) => handleToggleBookmark(entry ?? target)}
                   onDeleteCustomEntry={
                     authStatus.authenticated
                       ? (wylie) => void handleDeleteCustomEntry(wylie)

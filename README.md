@@ -93,9 +93,7 @@ All endpoints are served by `server.ts`:
 | `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
 | `POST /api/explain` | Proxies Dharmamitra's public translation API for passage translations and key-term explanations (requires no API key) |
 
-## Deploying to Cloudflare Workers + D1 (Free Tier)
-
-For a strict hard **$0** free-tier cap (no surprise overage billing), deploy the built frontend on **Workers Static Assets** with **Cloudflare D1** (SQLite + FTS5) backing `/api/*`:
+## Deploying to Cloudflare Workers + D1
 
 - `wrangler.toml` — configures Workers Static Assets (`./dist`), SPA routing, and the `DB` D1 binding
 - `cloudflare/schema.sql` — creates the indexed `entries` table and `entries_fts` (FTS5) virtual table (~145 MB total once populated, well under D1's 500 MB free database limit)

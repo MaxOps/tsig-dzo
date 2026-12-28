@@ -1552,7 +1552,38 @@ export function PhraseReaderView({
             <section className="lg:hidden">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-0 pb-3 border-b border-stone-200 dark:border-stone-800 text-xs text-[#6E655D] dark:text-[#A8A095]">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span>Selected segment: {selectedSegment.wylie}</span>
+                  <span>
+                    Selected segment: {selectedSegment.wylie}
+                    {selectedSegment.fusedSuffix && (
+                      <span className="ml-1 text-[#8B261D] dark:text-[#E28376]">
+                        + {selectedSegment.fusedSuffix}
+                      </span>
+                    )}
+                  </span>
+                  {selectedSegment.morphology && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#57534E] dark:text-[#C8C0B4]">
+                        {selectedSegment.morphology.label}
+                      </span>
+                    </>
+                  )}
+                  {selectedSegment.isCompound && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>Compound</span>
+                    </>
+                  )}
+                  {selectedSegment.isDomainTerm && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#1E3A5F] dark:text-[#93B5E1]">
+                        {selectedSegment.domainCategory
+                          ? `84000 ${selectedSegment.domainCategory}`
+                          : 'Buddhist term'}
+                      </span>
+                    </>
+                  )}
                   {scopedEntry && !scopedEntryMissing && !loadingEntry && !entryError && (
                     <>
                       <span aria-hidden="true">·</span>

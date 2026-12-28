@@ -4,6 +4,14 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {EwtsConverter} from 'tibetan-ewts-converter';
+import {
+  ANALYZE_MAX_LOOKAHEAD,
+  getFusedCandidates,
+  getStandaloneMorphology,
+  segmentClauseDP,
+  type DpMatchInfo,
+} from './src/lib/tibetanAnalysis';
+import type {MorphologyTag} from './src/types';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -102,6 +110,13 @@ interface AnalysisSegment {
   e84Preview: string;
   tcmPreview: string;
   dmPreview?: string;
+  surfaceText?: string;
+  fusedSuffix?: string;
+  isCompound?: boolean;
+  isDomainTerm?: boolean;
+  domainCategory?: string;
+  sanskrit?: string;
+  morphology?: MorphologyTag;
 }
 
 const ewts = new EwtsConverter();
@@ -1033,14 +1048,48 @@ function analyzePhrase(
     ? ewts.to_ewts(inputText).replace(/\u0F0B/g, ' ').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim()
     : inputText.trim().replace(/_+/g, ' ').replace(/\s+/g, ' ');
 
-  const toMatchedSegment = (matchedRec: LexiconRecord, wylieText: string): AnalysisSegment => {
+  const get84000Meta = (
+    rec: LexiconRecord
+  ): {category?: string; sanskrit?: string; hasAny: boolean} => {
+    const allRaw = [...rec.e84Defs, ...rec.e84Dict];
+    let firstCat: string | undefined;
+    let hasTermCat = false;
+    for (const raw of allRaw) {
+      const cat = parse84000Entry(raw).category;
+      if (!cat) continue;
+      if (!firstCat) firstCat = cat;
+      if (cat === 'term') {
+        hasTermCat = true;
+        break;
+      }
+    }
+    const category = hasTermCat ? 'term' : firstCat;
+    const firstSktRaw = rec.e84Skt[0] ?? '';
+    const sanskrit = firstSktRaw ? strip84000CategoryTag(firstSktRaw).trim() : '';
+    return {
+      category,
+      sanskrit: sanskrit || undefined,
+      hasAny: Boolean(category || sanskrit),
+    };
+  };
+
+  const toMatchedSegment = (
+    matchedRec: LexiconRecord,
+    surfaceText: string,
+    opts?: {fusedSuffix?: string; morphology?: MorphologyTag}
+  ): AnalysisSegment => {
     const showRy = sources.has('ry') && matchedRec.inRy;
     const showIw = sources.has('iw') && matchedRec.inIw;
     const show84 = sources.has('84000') && matchedRec.in84000;
     const showTcm = sources.has('tcm') && matchedRec.inTcm;
     const e84Primary = matchedRec.e84Dict[0] ?? matchedRec.e84Defs[0] ?? matchedRec.e84Skt[0] ?? '';
+    const e84Meta = show84 ? get84000Meta(matchedRec) : {hasAny: false};
+    const morph =
+      opts?.morphology ??
+      (matchedRec.syllableCount === 1 ? getStandaloneMorphology(matchedRec.wylie) : undefined);
+
     return {
-      text: wylieText,
+      text: surfaceText,
       wylie: matchedRec.wylie,
       tibetan: toTibetan(matchedRec.wylie),
       isPunctuation: false,
@@ -1056,11 +1105,21 @@ function analyzePhrase(
       e84Preview: show84 && e84Primary ? truncatePreview(e84Primary, 95) : '',
       tcmPreview: showTcm && matchedRec.tcm[0] ? truncatePreview(matchedRec.tcm[0], 95, true) : '',
       dmPreview: '',
+      ...(opts?.fusedSuffix ? {surfaceText, fusedSuffix: opts.fusedSuffix} : {}),
+      ...(matchedRec.syllableCount >= 2 ? {isCompound: true} : {}),
+      ...(show84 ? {isDomainTerm: true} : {}),
+      ...(e84Meta.category ? {domainCategory: e84Meta.category} : {}),
+      ...(e84Meta.sanskrit ? {sanskrit: e84Meta.sanskrit} : {}),
+      ...(morph ? {morphology: morph} : {}),
     };
   };
 
-  const toDmMatchedSegment = (dm: CustomDmEntry, wylieText: string): AnalysisSegment => ({
-    text: wylieText,
+  const toDmMatchedSegment = (
+    dm: CustomDmEntry,
+    surfaceText: string,
+    opts?: {fusedSuffix?: string; morphology?: MorphologyTag}
+  ): AnalysisSegment => ({
+    text: surfaceText,
     wylie: dm.wylie,
     tibetan: dm.tibetan,
     isPunctuation: false,
@@ -1076,25 +1135,72 @@ function analyzePhrase(
     e84Preview: '',
     tcmPreview: '',
     dmPreview: truncatePreview(dm.definition, 95),
+    ...(opts?.fusedSuffix ? {surfaceText, fusedSuffix: opts.fusedSuffix} : {}),
+    ...(dm.syllableCount >= 2 ? {isCompound: true} : {}),
+    ...(opts?.morphology ? {morphology: opts.morphology} : {}),
   });
+
+  type SegmentPayload =
+    | {kind: 'record'; rec: LexiconRecord}
+    | {kind: 'dm'; dm: CustomDmEntry};
+
+  const lookupForDp = (candidate: string): DpMatchInfo<SegmentPayload> | null => {
+    const rec = findRecordByWylie(candidate);
+    if (rec && recordInSources(rec, sources)) {
+      const e84Meta = sources.has('84000') && rec.in84000 ? get84000Meta(rec) : {hasAny: false};
+      return {
+        payload: {kind: 'record', rec},
+        matchedWylie: rec.wylie,
+        sourceCount: sourcePresenceCount(rec),
+        in84000: sources.has('84000') && rec.in84000,
+        hasSanskritOrCategory: e84Meta.hasAny,
+      };
+    }
+    if (sources.has('dm')) {
+      const dm = findCustomDmEntry(candidate);
+      if (dm) {
+        return {
+          payload: {kind: 'dm', dm},
+          matchedWylie: dm.wylie,
+          sourceCount: 1,
+          in84000: false,
+          hasSanskritOrCategory: false,
+        };
+      }
+    }
+    return null;
+  };
 
   let exactMatch: AnalysisSegment | null = null;
   const fullNoShad = fullWylie.replace(/^[\s/]+|[\s/]+$/g, '').replace(/\s+/g, ' ').trim();
   const fullStripped = fullWylie.replace(/[/;,.:!?()[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
   const exactCandidates = Array.from(new Set([fullNoShad, fullStripped].filter(Boolean)));
   for (const candidate of exactCandidates) {
-    const rec = findRecordByWylie(candidate);
-    if (rec && recordInSources(rec, sources)) {
-      exactMatch = toMatchedSegment(rec, candidate);
+    const hit = lookupForDp(candidate);
+    if (hit) {
+      exactMatch =
+        hit.payload.kind === 'record'
+          ? toMatchedSegment(hit.payload.rec, candidate)
+          : toDmMatchedSegment(hit.payload.dm, candidate);
       break;
     }
-    if (sources.has('dm')) {
-      const dm = findCustomDmEntry(candidate);
-      if (dm) {
-        exactMatch = toDmMatchedSegment(dm, candidate);
+    for (const fused of getFusedCandidates(candidate)) {
+      const stemHit = lookupForDp(fused.stem);
+      if (stemHit) {
+        exactMatch =
+          stemHit.payload.kind === 'record'
+            ? toMatchedSegment(stemHit.payload.rec, candidate, {
+                fusedSuffix: fused.suffix,
+                morphology: fused.morphology,
+              })
+            : toDmMatchedSegment(stemHit.payload.dm, candidate, {
+                fusedSuffix: fused.suffix,
+                morphology: fused.morphology,
+              });
         break;
       }
     }
+    if (exactMatch) break;
   }
 
   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
@@ -1125,61 +1231,35 @@ function analyzePhrase(
     }
 
     const syllables = trimmedPart.split(/\s+/).filter(Boolean);
-    if (syllables.length > 7) {
+    if (syllables.length > ANALYZE_MAX_LOOKAHEAD) {
       const fullClause = syllables.join(' ');
-      const fullClauseRec = findRecordByWylie(fullClause);
-      if (fullClauseRec && recordInSources(fullClauseRec, sources)) {
-        segments.push(toMatchedSegment(fullClauseRec, fullClause));
+      const fullClauseHit = lookupForDp(fullClause);
+      if (fullClauseHit) {
+        segments.push(
+          fullClauseHit.payload.kind === 'record'
+            ? toMatchedSegment(fullClauseHit.payload.rec, fullClause)
+            : toDmMatchedSegment(fullClauseHit.payload.dm, fullClause)
+        );
         continue;
-      }
-      if (sources.has('dm')) {
-        const fullClauseDm = findCustomDmEntry(fullClause);
-        if (fullClauseDm) {
-          segments.push(toDmMatchedSegment(fullClauseDm, fullClause));
-          continue;
-        }
       }
     }
 
-    let idx = 0;
-    while (idx < syllables.length) {
-      let matchedRec: LexiconRecord | null = null;
-      let matchedDm: CustomDmEntry | null = null;
-      let matchedLen = 0;
-      const maxLookahead = Math.min(7, syllables.length - idx);
-
-      for (let len = maxLookahead; len >= 1; len--) {
-        const candidate = syllables.slice(idx, idx + len).join(' ');
-        const rec = findRecordByWylie(candidate);
-        if (rec && recordInSources(rec, sources)) {
-          matchedRec = rec;
-          matchedLen = len;
-          break;
-        }
-        if (sources.has('dm')) {
-          const dm = findCustomDmEntry(candidate);
-          if (dm) {
-            matchedDm = dm;
-            matchedLen = len;
-            break;
-          }
-        }
-      }
-
-      if (matchedRec) {
-        const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
-        segments.push(toMatchedSegment(matchedRec, wylieText));
-        idx += matchedLen;
-      } else if (matchedDm) {
-        const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
-        segments.push(toDmMatchedSegment(matchedDm, wylieText));
-        idx += matchedLen;
+    const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
+    for (const choice of choices) {
+      if (choice.match) {
+        const opts = choice.match.fusedSuffix
+          ? {fusedSuffix: choice.match.fusedSuffix, morphology: choice.match.morphology}
+          : undefined;
+        segments.push(
+          choice.match.payload.kind === 'record'
+            ? toMatchedSegment(choice.match.payload.rec, choice.surfaceText, opts)
+            : toDmMatchedSegment(choice.match.payload.dm, choice.surfaceText, opts)
+        );
       } else {
-        const single = syllables[idx];
         segments.push({
-          text: single,
-          wylie: single,
-          tibetan: toTibetan(single),
+          text: choice.surfaceText,
+          wylie: choice.surfaceText,
+          tibetan: toTibetan(choice.surfaceText),
           isPunctuation: false,
           found: false,
           inRy: false,
@@ -1193,8 +1273,8 @@ function analyzePhrase(
           e84Preview: '',
           tcmPreview: '',
           dmPreview: '',
+          ...(choice.fallbackMorphology ? {morphology: choice.fallbackMorphology} : {}),
         });
-        idx += 1;
       }
     }
   }

@@ -111,6 +111,25 @@ export interface BrowseResponse {
   results: SearchHit[];
 }
 
+export interface MorphologyTag {
+  role:
+    | 'genitive'
+    | 'ergative'
+    | 'locative'
+    | 'ablative'
+    | 'associative'
+    | 'topic'
+    | 'additive'
+    | 'alternative'
+    | 'declarative'
+    | 'converb'
+    | 'negation'
+    | 'nominalizer';
+  label: string;
+  kind: 'particle' | 'fused' | 'negation' | 'nominalizer';
+  suffix?: string;
+}
+
 export interface AnalysisSegment {
   text: string;
   wylie: string;
@@ -128,6 +147,13 @@ export interface AnalysisSegment {
   e84Preview: string;
   tcmPreview: string;
   dmPreview?: string;
+  surfaceText?: string;
+  fusedSuffix?: string;
+  isCompound?: boolean;
+  isDomainTerm?: boolean;
+  domainCategory?: string;
+  sanskrit?: string;
+  morphology?: MorphologyTag;
 }
 
 export interface AnalyzeResponse {

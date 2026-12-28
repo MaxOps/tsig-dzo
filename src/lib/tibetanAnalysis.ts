@@ -1,0 +1,332 @@
+import type {MorphologyTag} from '../types';
+
+export const ANALYZE_MAX_LOOKAHEAD = 8;
+
+const STANDALONE_MORPHOLOGY: Readonly<Record<string, MorphologyTag>> = {
+  // Genitive ('brel sgra)
+  gi: {role: 'genitive', label: 'Genitive', kind: 'particle'},
+  kyi: {role: 'genitive', label: 'Genitive', kind: 'particle'},
+  gyi: {role: 'genitive', label: 'Genitive', kind: 'particle'},
+  yi: {role: 'genitive', label: 'Genitive', kind: 'particle'},
+
+  // Ergative / Instrumental (byed sgra)
+  gis: {role: 'ergative', label: 'Ergative / Inst.', kind: 'particle'},
+  kyis: {role: 'ergative', label: 'Ergative / Inst.', kind: 'particle'},
+  gyis: {role: 'ergative', label: 'Ergative / Inst.', kind: 'particle'},
+  yis: {role: 'ergative', label: 'Ergative / Inst.', kind: 'particle'},
+
+  // Locative / Dative / Terminative (la don)
+  la: {role: 'locative', label: 'Locative / Dat.', kind: 'particle'},
+  tu: {role: 'locative', label: 'Locative / Dat.', kind: 'particle'},
+  du: {role: 'locative', label: 'Locative / Dat.', kind: 'particle'},
+  ru: {role: 'locative', label: 'Locative / Dat.', kind: 'particle'},
+  su: {role: 'locative', label: 'Locative / Dat.', kind: 'particle'},
+
+  // Ablative ('byung khungs)
+  nas: {role: 'ablative', label: 'Ablative', kind: 'particle'},
+  las: {role: 'ablative', label: 'Ablative', kind: 'particle'},
+
+  // Associative / Comitative
+  dang: {role: 'associative', label: 'Associative', kind: 'particle'},
+
+  // Topic marker
+  ni: {role: 'topic', label: 'Topic', kind: 'particle'},
+
+  // Additive / Concessive (rgyan sdud)
+  kyang: {role: 'additive', label: 'Additive / Even', kind: 'particle'},
+  yang: {role: 'additive', label: 'Additive / Even', kind: 'particle'},
+
+  // Alternative / Interrogative ('byed sdud)
+  gam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  ngam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  dam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  nam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  bam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  mam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  ram: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  lam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  sam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+  tam: {role: 'alternative', label: 'Or / Question', kind: 'particle'},
+
+  // Sentence-final declarative (slar bsdu) — omitting ambiguous nouns (ro, lo, mo, so)
+  go: {role: 'declarative', label: 'Final particle', kind: 'particle'},
+  ngo: {role: 'declarative', label: 'Final particle', kind: 'particle'},
+  do: {role: 'declarative', label: 'Final particle', kind: 'particle'},
+  no: {role: 'declarative', label: 'Final particle', kind: 'particle'},
+  bo: {role: 'declarative', label: 'Final particle', kind: 'particle'},
+  to: {role: 'declarative', label: 'Final particle', kind: 'particle'},
+
+  // Converbs / Continuatives (lhag bcas & simultaneous) — omitting demonstrative 'de'
+  ste: {role: 'converb', label: 'Converb', kind: 'particle'},
+  te: {role: 'converb', label: 'Converb', kind: 'particle'},
+  cing: {role: 'converb', label: 'Converb', kind: 'particle'},
+  zhing: {role: 'converb', label: 'Converb', kind: 'particle'},
+  shing: {role: 'converb', label: 'Converb', kind: 'particle'},
+
+  // Negation
+  med: {role: 'negation', label: 'Negation', kind: 'negation'},
+  min: {role: 'negation', label: 'Negation', kind: 'negation'},
+
+  // Nominalizers (when standalone after a verb / clause)
+  pa: {role: 'nominalizer', label: 'Nominalizer', kind: 'nominalizer'},
+  ba: {role: 'nominalizer', label: 'Nominalizer', kind: 'nominalizer'},
+  po: {role: 'nominalizer', label: 'Nominalizer', kind: 'nominalizer'},
+};
+
+interface FusedRule {
+  suffix: string;
+  allowAChungStem: boolean;
+  morphology: MorphologyTag;
+}
+
+const FUSED_SUFFIX_RULES: ReadonlyArray<FusedRule> = [
+  {
+    suffix: "'ang",
+    allowAChungStem: true,
+    morphology: {role: 'additive', label: 'Additive / Even', kind: 'fused', suffix: "'ang"},
+  },
+  {
+    suffix: "'am",
+    allowAChungStem: true,
+    morphology: {role: 'alternative', label: 'Or / Question', kind: 'fused', suffix: "'am"},
+  },
+  {
+    suffix: "'is",
+    allowAChungStem: true,
+    morphology: {role: 'ergative', label: 'Ergative / Inst.', kind: 'fused', suffix: "'is"},
+  },
+  {
+    suffix: "'i",
+    allowAChungStem: true,
+    morphology: {role: 'genitive', label: 'Genitive', kind: 'fused', suffix: "'i"},
+  },
+  {
+    suffix: "'o",
+    allowAChungStem: true,
+    morphology: {role: 'declarative', label: 'Final particle', kind: 'fused', suffix: "'o"},
+  },
+  {
+    suffix: 's',
+    allowAChungStem: false,
+    morphology: {role: 'ergative', label: 'Ergative / Inst.', kind: 'fused', suffix: 's'},
+  },
+  {
+    suffix: 'r',
+    allowAChungStem: false,
+    morphology: {role: 'locative', label: 'Locative / Dat.', kind: 'fused', suffix: 'r'},
+  },
+];
+
+const VOWEL_END_RE = /[aeiou]$/i;
+const HAS_CONSONANT_RE = /[bcdfghjklmnpqrstvwxyz']/i;
+
+export interface FusedCandidate {
+  stem: string;
+  suffix: string;
+  morphology: MorphologyTag;
+}
+
+/**
+ * Generates candidate stem forms when a Tibetan Wylie phrase ends with a fused
+ * vowel-final grammatical particle ('i, 'is, 'o, 'ang, 'am, r, s).
+ * Preserves EWTS a-chung stems (e.g., "dpa'i" -> both "dpa" and "dpa'").
+ */
+export function getFusedCandidates(phrase: string): FusedCandidate[] {
+  const trimmed = phrase.trim();
+  if (!trimmed) return [];
+
+  const lastSpace = trimmed.lastIndexOf(' ');
+  const prefix = lastSpace === -1 ? '' : trimmed.slice(0, lastSpace + 1);
+  const lastSyl = lastSpace === -1 ? trimmed : trimmed.slice(lastSpace + 1);
+  const lastLower = lastSyl.toLowerCase();
+
+  const out: FusedCandidate[] = [];
+  const seen = new Set<string>();
+
+  for (const rule of FUSED_SUFFIX_RULES) {
+    if (!lastLower.endsWith(rule.suffix)) continue;
+    const rawStem = lastSyl.slice(0, lastSyl.length - rule.suffix.length);
+    if (rawStem.length < 2) continue;
+    if (!VOWEL_END_RE.test(rawStem) || !HAS_CONSONANT_RE.test(rawStem)) continue;
+
+    // Avoid stripping plain 's'/'r' from single-syllable particles/pronouns
+    const stems: string[] = [];
+    if (rule.allowAChungStem) {
+      // Try a-chung form first for common stems like dpa', mtha', bka'
+      stems.push(`${rawStem}'`, rawStem);
+    } else {
+      stems.push(rawStem);
+    }
+
+    for (const s of stems) {
+      const fullStem = `${prefix}${s}`;
+      const key = `${fullStem.toLowerCase()}::${rule.suffix}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        stem: fullStem,
+        suffix: rule.suffix,
+        morphology: rule.morphology,
+      });
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Returns a conservative morphological tag for a standalone Tibetan Wylie syllable,
+ * including lexicalized apostrophe-fused forms like "de'i", "de'ang", "la'ang", or "de'o".
+ */
+export function getStandaloneMorphology(wylie: string): MorphologyTag | undefined {
+  const cleaned = wylie.trim().toLowerCase();
+  if (!cleaned || cleaned.includes(' ')) return undefined;
+  const direct = STANDALONE_MORPHOLOGY[cleaned];
+  if (direct) return direct;
+
+  for (const rule of FUSED_SUFFIX_RULES) {
+    if (!rule.allowAChungStem) continue;
+    if (!cleaned.endsWith(rule.suffix)) continue;
+    const rawStem = cleaned.slice(0, cleaned.length - rule.suffix.length);
+    if (rawStem.length >= 2 && VOWEL_END_RE.test(rawStem) && HAS_CONSONANT_RE.test(rawStem)) {
+      return rule.morphology;
+    }
+  }
+  return undefined;
+}
+
+export interface DpMatchInfo<T> {
+  payload: T;
+  matchedWylie: string;
+  sourceCount: number;
+  in84000: boolean;
+  hasSanskritOrCategory: boolean;
+  fusedSuffix?: string;
+  morphology?: MorphologyTag;
+}
+
+export interface DpSegmentChoice<T> {
+  start: number;
+  end: number; // exclusive
+  surfaceText: string;
+  match: DpMatchInfo<T> | null;
+  fallbackMorphology?: MorphologyTag;
+}
+
+export function scoreMatchCandidate<T>(
+  len: number,
+  match: DpMatchInfo<T>
+): number {
+  let score = len === 1 ? 12 : 12 + len * len * 16;
+
+  // Prefer terms corroborated across multiple lexicons
+  score += Math.min(4, match.sourceCount) * 5;
+
+  // Prefer recognized Buddhist / 84000 glossary terminology
+  if (match.in84000) {
+    score += 14;
+    if (match.hasSanskritOrCategory) {
+      score += 6;
+    }
+  }
+
+  // Slight bonus when a standalone match is a known Classical Tibetan particle
+  if (len === 1 && !match.fusedSuffix && getStandaloneMorphology(match.matchedWylie)) {
+    score += 8;
+  }
+
+  // Small penalty for fused-suffix stripping so exact unstripped headwords always win ties
+  if (match.fusedSuffix) {
+    score -= 18;
+  }
+
+  return score;
+}
+
+/**
+ * Dynamic-programming (Viterbi) optimal clause segmenter.
+ * Evaluates all 1..maxLookahead syllable spans (exact + fused-particle stripped)
+ * and selects the highest-scoring full-clause partition.
+ */
+export function segmentClauseDP<T>(
+  syllables: ReadonlyArray<string>,
+  lookupExact: (candidate: string) => DpMatchInfo<T> | null,
+  maxLookahead: number = ANALYZE_MAX_LOOKAHEAD
+): DpSegmentChoice<T>[] {
+  const n = syllables.length;
+  if (n === 0) return [];
+
+  const dp = new Array<number>(n + 1).fill(-Infinity);
+  const choiceAt = new Array<DpSegmentChoice<T> | null>(n).fill(null);
+  dp[n] = 0;
+
+  for (let i = n - 1; i >= 0; i--) {
+    const maxLen = Math.min(maxLookahead, n - i);
+
+    for (let len = maxLen; len >= 1; len--) {
+      const surfaceText = syllables.slice(i, i + len).join(' ');
+
+      // 1. Exact unstripped span
+      const exactMatch = lookupExact(surfaceText);
+      if (exactMatch) {
+        const candidateScore = scoreMatchCandidate(len, exactMatch) + dp[i + len];
+        if (candidateScore > dp[i]) {
+          dp[i] = candidateScore;
+          choiceAt[i] = {
+            start: i,
+            end: i + len,
+            surfaceText,
+            match: exactMatch,
+          };
+        }
+      } else {
+        // 2. Fused-particle stripped candidates (only when exact span is absent)
+        const fusedList = getFusedCandidates(surfaceText);
+        for (const fused of fusedList) {
+          const stemMatch = lookupExact(fused.stem);
+          if (!stemMatch) continue;
+          const enriched: DpMatchInfo<T> = {
+            ...stemMatch,
+            fusedSuffix: fused.suffix,
+            morphology: fused.morphology,
+          };
+          const candidateScore = scoreMatchCandidate(len, enriched) + dp[i + len];
+          if (candidateScore > dp[i]) {
+            dp[i] = candidateScore;
+            choiceAt[i] = {
+              start: i,
+              end: i + len,
+              surfaceText,
+              match: enriched,
+            };
+          }
+        }
+      }
+    }
+
+    // 3. Fallback: unmatched single syllable (particle gets mild positive score over unknown)
+    const single = syllables[i];
+    const particleMorph = getStandaloneMorphology(single);
+    const fallbackScore = (particleMorph ? 2 : -25) + dp[i + 1];
+    if (choiceAt[i] === null || fallbackScore > dp[i]) {
+      dp[i] = fallbackScore;
+      choiceAt[i] = {
+        start: i,
+        end: i + 1,
+        surfaceText: single,
+        match: null,
+        fallbackMorphology: particleMorph,
+      };
+    }
+  }
+
+  const result: DpSegmentChoice<T>[] = [];
+  let cursor = 0;
+  while (cursor < n) {
+    const step = choiceAt[cursor];
+    if (!step) break;
+    result.push(step);
+    cursor = step.end;
+  }
+  return result;
+}

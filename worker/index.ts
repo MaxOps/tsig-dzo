@@ -4,9 +4,17 @@ import type {
   AnalysisSegment,
   DictFilter,
   E84Entry,
+  MorphologyTag,
   SearchHit,
   SearchMode,
 } from '../src/types';
+import {
+  ANALYZE_MAX_LOOKAHEAD,
+  getFusedCandidates,
+  getStandaloneMorphology,
+  segmentClauseDP,
+  type DpMatchInfo,
+} from '../src/lib/tibetanAnalysis';
 
 // Minimal Cloudflare Worker binding types so tsc --noEmit passes without extra packages
 interface D1PreparedStatement {
@@ -709,26 +717,33 @@ async function handleAnalyze(
 
   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
 
-  // Collect exact phrase, full clauses (>7 syllables), and every 1..7 syllable candidate for ONE batched D1 lookup
+  const addWithFused = (set: Set<string>, candidate: string) => {
+    set.add(candidate.toLowerCase());
+    for (const fused of getFusedCandidates(candidate)) {
+      set.add(fused.stem.toLowerCase());
+    }
+  };
+
+  // Collect exact phrase, full clauses (>8 syllables), and every 1..8 syllable candidate (+ fused stems) for ONE batched D1 lookup
   const allCandidates = new Set<string>();
   const fullNoShad = fullWylie.replace(/^[\s/]+|[\s/]+$/g, '').replace(/\s+/g, ' ').trim();
   const fullStripped = fullWylie.replace(/[/;,.:!?()[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
   const exactCandidates = Array.from(new Set([fullNoShad, fullStripped].filter(Boolean)));
   for (const cand of exactCandidates) {
-    allCandidates.add(cand.toLowerCase());
+    addWithFused(allCandidates, cand);
   }
 
   for (const part of clauseParts) {
     const trimmed = part?.trim();
     if (!trimmed || /^(\/\/|\/|[;,.:!?()[\]]+)$/.test(trimmed)) continue;
     const syllables = trimmed.split(/\s+/).filter(Boolean);
-    if (syllables.length > 7) {
-      allCandidates.add(syllables.join(' ').toLowerCase());
+    if (syllables.length > ANALYZE_MAX_LOOKAHEAD) {
+      addWithFused(allCandidates, syllables.join(' '));
     }
     for (let i = 0; i < syllables.length; i++) {
-      const maxLen = Math.min(7, syllables.length - i);
+      const maxLen = Math.min(ANALYZE_MAX_LOOKAHEAD, syllables.length - i);
       for (let len = maxLen; len >= 1; len--) {
-        allCandidates.add(syllables.slice(i, i + len).join(' ').toLowerCase());
+        addWithFused(allCandidates, syllables.slice(i, i + len).join(' '));
       }
     }
   }
@@ -736,16 +751,26 @@ async function handleAnalyze(
   const candArray = Array.from(allCandidates);
   const [foundMap, customMap] = await Promise.all([
     fetchByWylieLowerBatch(db, candArray),
-    sources.has('dm') ? fetchCustomByWylieLowerBatch(db, candArray) : Promise.resolve(new Map<string, DbCustomEntry>()),
+    sources.has('dm')
+      ? fetchCustomByWylieLowerBatch(db, candArray)
+      : Promise.resolve(new Map<string, DbCustomEntry>()),
   ]);
 
-  const toMatchedSegment = (matchedRow: DbEntrySummary, wylieText: string): AnalysisSegment => {
+  const toMatchedSegment = (
+    matchedRow: DbEntrySummary,
+    surfaceText: string,
+    opts?: {fusedSuffix?: string; morphology?: MorphologyTag}
+  ): AnalysisSegment => {
     const showRy = sources.has('ry') && matchedRow.in_ry === 1;
     const showIw = sources.has('iw') && matchedRow.in_iw === 1;
     const show84 = sources.has('84000') && matchedRow.in_84000 === 1;
     const showTcm = sources.has('tcm') && matchedRow.in_tcm === 1;
+    const morph =
+      opts?.morphology ??
+      (matchedRow.syllable_count === 1 ? getStandaloneMorphology(matchedRow.wylie) : undefined);
+
     return {
-      text: wylieText,
+      text: surfaceText,
       wylie: matchedRow.wylie,
       tibetan: matchedRow.tibetan,
       isPunctuation: false,
@@ -761,11 +786,19 @@ async function handleAnalyze(
       e84Preview: show84 ? matchedRow.preview_84000 : '',
       tcmPreview: showTcm ? matchedRow.preview_tcm : '',
       dmPreview: '',
+      ...(opts?.fusedSuffix ? {surfaceText, fusedSuffix: opts.fusedSuffix} : {}),
+      ...(matchedRow.syllable_count >= 2 ? {isCompound: true} : {}),
+      ...(show84 ? {isDomainTerm: true} : {}),
+      ...(morph ? {morphology: morph} : {}),
     };
   };
 
-  const toDmMatchedSegment = (dm: DbCustomEntry, wylieText: string): AnalysisSegment => ({
-    text: wylieText,
+  const toDmMatchedSegment = (
+    dm: DbCustomEntry,
+    surfaceText: string,
+    opts?: {fusedSuffix?: string; morphology?: MorphologyTag}
+  ): AnalysisSegment => ({
+    text: surfaceText,
     wylie: dm.wylie,
     tibetan: dm.tibetan,
     isPunctuation: false,
@@ -781,21 +814,67 @@ async function handleAnalyze(
     e84Preview: '',
     tcmPreview: '',
     dmPreview: truncateDmPreview(dm.definition, 95),
+    ...(opts?.fusedSuffix ? {surfaceText, fusedSuffix: opts.fusedSuffix} : {}),
+    ...(dm.syllable_count >= 2 ? {isCompound: true} : {}),
+    ...(opts?.morphology ? {morphology: opts.morphology} : {}),
   });
 
-  let exactMatch: AnalysisSegment | null = null;
-  for (const cand of exactCandidates) {
-    const candLower = cand.toLowerCase();
+  type SegmentPayload =
+    | {kind: 'row'; row: DbEntrySummary}
+    | {kind: 'dm'; dm: DbCustomEntry};
+
+  const lookupForDp = (candidate: string): DpMatchInfo<SegmentPayload> | null => {
+    const candLower = candidate.toLowerCase();
     const row = foundMap.get(candLower);
     if (row && rowInSources(row, sources)) {
-      exactMatch = toMatchedSegment(row, cand);
-      break;
+      return {
+        payload: {kind: 'row', row},
+        matchedWylie: row.wylie,
+        sourceCount: row.source_count,
+        in84000: sources.has('84000') && row.in_84000 === 1,
+        hasSanskritOrCategory: sources.has('84000') && row.e84_count > 0,
+      };
     }
     const dm = customMap.get(candLower);
     if (dm) {
-      exactMatch = toDmMatchedSegment(dm, cand);
+      return {
+        payload: {kind: 'dm', dm},
+        matchedWylie: dm.wylie,
+        sourceCount: 1,
+        in84000: false,
+        hasSanskritOrCategory: false,
+      };
+    }
+    return null;
+  };
+
+  let exactMatch: AnalysisSegment | null = null;
+  for (const cand of exactCandidates) {
+    const hit = lookupForDp(cand);
+    if (hit) {
+      exactMatch =
+        hit.payload.kind === 'row'
+          ? toMatchedSegment(hit.payload.row, cand)
+          : toDmMatchedSegment(hit.payload.dm, cand);
       break;
     }
+    for (const fused of getFusedCandidates(cand)) {
+      const stemHit = lookupForDp(fused.stem);
+      if (stemHit) {
+        exactMatch =
+          stemHit.payload.kind === 'row'
+            ? toMatchedSegment(stemHit.payload.row, cand, {
+                fusedSuffix: fused.suffix,
+                morphology: fused.morphology,
+              })
+            : toDmMatchedSegment(stemHit.payload.dm, cand, {
+                fusedSuffix: fused.suffix,
+                morphology: fused.morphology,
+              });
+        break;
+      }
+    }
+    if (exactMatch) break;
   }
 
   const segments: AnalysisSegment[] = [];
@@ -827,58 +906,35 @@ async function handleAnalyze(
     }
 
     const syllables = trimmed.split(/\s+/).filter(Boolean);
-    if (syllables.length > 7) {
+    if (syllables.length > ANALYZE_MAX_LOOKAHEAD) {
       const fullClause = syllables.join(' ');
-      const fullClauseLower = fullClause.toLowerCase();
-      const fullClauseRow = foundMap.get(fullClauseLower);
-      if (fullClauseRow && rowInSources(fullClauseRow, sources)) {
-        segments.push(toMatchedSegment(fullClauseRow, fullClause));
-        continue;
-      }
-      const fullClauseDm = customMap.get(fullClauseLower);
-      if (fullClauseDm) {
-        segments.push(toDmMatchedSegment(fullClauseDm, fullClause));
+      const fullClauseHit = lookupForDp(fullClause);
+      if (fullClauseHit) {
+        segments.push(
+          fullClauseHit.payload.kind === 'row'
+            ? toMatchedSegment(fullClauseHit.payload.row, fullClause)
+            : toDmMatchedSegment(fullClauseHit.payload.dm, fullClause)
+        );
         continue;
       }
     }
 
-    let idx = 0;
-    while (idx < syllables.length) {
-      let matchedRow: DbEntrySummary | null = null;
-      let matchedDm: DbCustomEntry | null = null;
-      let matchedLen = 0;
-      const maxLookahead = Math.min(7, syllables.length - idx);
-
-      for (let len = maxLookahead; len >= 1; len--) {
-        const candidateLower = syllables.slice(idx, idx + len).join(' ').toLowerCase();
-        const row = foundMap.get(candidateLower);
-        if (row && rowInSources(row, sources)) {
-          matchedRow = row;
-          matchedLen = len;
-          break;
-        }
-        const dm = customMap.get(candidateLower);
-        if (dm) {
-          matchedDm = dm;
-          matchedLen = len;
-          break;
-        }
-      }
-
-      if (matchedRow) {
-        const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
-        segments.push(toMatchedSegment(matchedRow, wylieText));
-        idx += matchedLen;
-      } else if (matchedDm) {
-        const wylieText = syllables.slice(idx, idx + matchedLen).join(' ');
-        segments.push(toDmMatchedSegment(matchedDm, wylieText));
-        idx += matchedLen;
+    const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
+    for (const choice of choices) {
+      if (choice.match) {
+        const opts = choice.match.fusedSuffix
+          ? {fusedSuffix: choice.match.fusedSuffix, morphology: choice.match.morphology}
+          : undefined;
+        segments.push(
+          choice.match.payload.kind === 'row'
+            ? toMatchedSegment(choice.match.payload.row, choice.surfaceText, opts)
+            : toDmMatchedSegment(choice.match.payload.dm, choice.surfaceText, opts)
+        );
       } else {
-        const single = syllables[idx];
         segments.push({
-          text: single,
-          wylie: single,
-          tibetan: toTibetan(single),
+          text: choice.surfaceText,
+          wylie: choice.surfaceText,
+          tibetan: toTibetan(choice.surfaceText),
           isPunctuation: false,
           found: false,
           inRy: false,
@@ -892,8 +948,70 @@ async function handleAnalyze(
           e84Preview: '',
           tcmPreview: '',
           dmPreview: '',
+          ...(choice.fallbackMorphology ? {morphology: choice.fallbackMorphology} : {}),
         });
-        idx += 1;
+      }
+    }
+  }
+
+  // Enrich winning 84000 segments with primary category & Sanskrit in one tiny batched lookup
+  if (sources.has('84000')) {
+    const domainTargets: AnalysisSegment[] = [
+      ...(exactMatch && exactMatch.in84000 ? [exactMatch] : []),
+      ...segments.filter((s) => s.found && s.in84000),
+    ];
+    const domainKeys = Array.from(new Set(domainTargets.map((s) => s.wylie.toLowerCase())));
+    if (domainKeys.length > 0) {
+      try {
+        const metaMap = new Map<string, {category?: string; sanskrit?: string}>();
+        const CHUNK = 80;
+        for (let i = 0; i < domainKeys.length; i += CHUNK) {
+          const slice = domainKeys.slice(i, i + CHUNK);
+          const placeholders = slice.map(() => '?').join(',');
+          const {results} = await db
+            .prepare(
+              `SELECT wylie_lower, e84_entries_json, e84_skt_json FROM entries WHERE wylie_lower IN (${placeholders})`
+            )
+            .bind(...slice)
+            .all<{wylie_lower: string; e84_entries_json: string; e84_skt_json: string}>();
+          for (const r of results) {
+            let category: string | undefined;
+            let sanskrit: string | undefined;
+            try {
+              const entries = JSON.parse(r.e84_entries_json || '[]') as E84Entry[];
+              let firstCat: string | undefined;
+              let hasTermCat = false;
+              for (const ent of entries) {
+                if (!ent?.category) continue;
+                if (!firstCat) firstCat = ent.category;
+                if (ent.category === 'term') {
+                  hasTermCat = true;
+                  break;
+                }
+              }
+              category = hasTermCat ? 'term' : firstCat;
+            } catch {
+              // ignore malformed JSON
+            }
+            try {
+              const skt = JSON.parse(r.e84_skt_json || '[]') as string[];
+              if (skt[0]?.trim()) sanskrit = skt[0].trim();
+            } catch {
+              // ignore malformed JSON
+            }
+            if (category || sanskrit) {
+              metaMap.set(r.wylie_lower, {category, sanskrit});
+            }
+          }
+        }
+        for (const seg of domainTargets) {
+          const meta = metaMap.get(seg.wylie.toLowerCase());
+          if (!meta) continue;
+          if (meta.category) seg.domainCategory = meta.category;
+          if (meta.sanskrit) seg.sanskrit = meta.sanskrit;
+        }
+      } catch {
+        // Non-fatal: segments remain valid without optional enrichment
       }
     }
   }

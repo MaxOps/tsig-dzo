@@ -414,7 +414,7 @@ export function DesktopPhraseScanner({
                     : ''
                 }`}
               >
-                {/* Column 1: Tibetan + Wylie + Sanskrit */}
+                {/* Column 1: Tibetan + Wylie + Sanskrit + Phase 1 linguistic cues */}
                 <div className="min-w-0">
                   {isExact && (
                     <div className="text-[10.5px] font-medium tracking-wide text-[#8B261D] dark:text-[#E28376] mb-1">
@@ -429,14 +429,69 @@ export function DesktopPhraseScanner({
                   {scriptDisplay !== 'tibetan' && (
                     <div className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] mt-0.5 break-words">
                       {seg.wylie}
+                      {seg.fusedSuffix && (
+                        <span
+                          title={seg.surfaceText ? `Surface form: ${seg.surfaceText}` : undefined}
+                          className="ml-1.5 font-normal text-[#8B261D] dark:text-[#E28376]"
+                        >
+                          + {seg.fusedSuffix}
+                        </span>
+                      )}
                     </div>
                   )}
-                  {sanskritList.length > 0 && (
+                  {(sanskritList.length > 0 || (activeSet.has('84000') && seg.sanskrit)) && (
                     <div className="text-xs italic text-[#1E3A5F] dark:text-[#93B5E1] mt-1 break-words">
-                      Skt. {sanskritList.slice(0, 3).join(', ')}
-                      {sanskritList.length > 3 ? '…' : ''}
+                      Skt.{' '}
+                      {sanskritList.length > 0
+                        ? `${sanskritList.slice(0, 3).join(', ')}${sanskritList.length > 3 ? '…' : ''}`
+                        : seg.sanskrit}
                     </div>
                   )}
+                  {(() => {
+                    const cues: Array<{text: string; className: string}> = [];
+                    if (seg.morphology) {
+                      cues.push({
+                        text: seg.morphology.label,
+                        className:
+                          seg.morphology.kind === 'fused'
+                            ? 'text-[#8B261D] dark:text-[#E28376]'
+                            : 'text-[#57534E] dark:text-[#C8C0B4]',
+                      });
+                    }
+                    if (seg.isCompound) {
+                      cues.push({
+                        text: 'Compound',
+                        className: 'text-[#6E655D] dark:text-[#A8A095]',
+                      });
+                    }
+                    if (activeSet.has('84000') && seg.isDomainTerm) {
+                      const catLabel = seg.domainCategory
+                        ? `84000 ${seg.domainCategory}`
+                        : 'Buddhist term';
+                      cues.push({
+                        text: catLabel,
+                        className: 'text-[#1E3A5F] dark:text-[#93B5E1]',
+                      });
+                    }
+                    if (cues.length === 0) return null;
+                    return (
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-snug">
+                        {cues.map((cue, cIdx) => (
+                          <span key={cue.text} className="inline-flex items-center gap-1.5">
+                            {cIdx > 0 && (
+                              <span
+                                aria-hidden="true"
+                                className="text-stone-300 dark:text-stone-700"
+                              >
+                                ·
+                              </span>
+                            )}
+                            <span className={cue.className}>{cue.text}</span>
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Column 2: Up to 2 abbreviated lexicon sources + +N pill */}

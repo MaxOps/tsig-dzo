@@ -41,9 +41,8 @@ const ADVERBS = new Set([
  * supplies positive contextual evidence for the converb reading.
  */
 const CASE_CONVERB_MORPHEMES = new Set([
-  'kyi', 'kyis', 'la', 'na', 'nas', 'las', 'du', 'dang',
-  'te', 'ste', 'zhing', 'shing', 'cing', 'rung', 'kyin', 'pas',
-  'gi', 'gyi', 'yi', 'gis', 'gyis', 'yis', 'tu', 'ru', 'su',
+  'na', 'nas', 'las', 'te', 'ste', 'zhing', 'shing', 'cing',
+  'rung', 'kyin', 'pas',
 ]);
 
 const CONVERB_MORPHOLOGY: MorphologyTag = {

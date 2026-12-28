@@ -17,6 +17,16 @@ import {
   formatVerbinatorPreview,
   parseVerbinatorEntry,
 } from './src/lib/verbinator.ts';
+import {
+  cleanWylieKey,
+  containsTibetan,
+  extractCrossRefTerms,
+  getLetterBucket,
+  normalizeForLookup,
+  parseActiveDicts,
+  toWylieFromInput,
+  type LexiconSource,
+} from './src/lib/lookup.ts';
 import type {
   MorphologyTag,
   SegmentVerbInfo,
@@ -144,9 +154,6 @@ interface AnalysisSegment {
 const ewts = new EwtsConverter();
 const unicodeCache = new Map<string, string>();
 
-const TIBETAN_REGEX = /[\u0F00-\u0FFF]/;
-const CROSS_REF_REGEX = /\{([^}]+)\}/g;
-
 const DHARMAMITRA_TRANSLATE_URL =
   'https://dharmamitra.org/api-search/cat-translate/v1/translate';
 const EXPLAIN_STYLE_INSTRUCTION =
@@ -233,23 +240,6 @@ const FEATURED_WYLIE_TERMS = [
   'chos dbyings',
 ];
 
-function cleanWylieKey(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\uFEFF/g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/[/_]+$/g, '')
-    .trim();
-}
-
-function normalizeForLookup(raw: string): string {
-  return cleanWylieKey(raw)
-    .replace(/^\/+\s*/, '')
-    .replace(/^\*|\*$/g, '')
-    .replace(/[;,.:]+$/g, '')
-    .trim();
-}
-
 function toTibetan(wylie: string): string {
   const key = wylie.trim();
   if (!key) return '';
@@ -265,19 +255,6 @@ function toTibetan(wylie: string): string {
     unicodeCache.set(key, result);
   }
   return result;
-}
-
-function toWylieFromInput(input: string): string {
-  const trimmed = input.trim();
-  if (!trimmed) return '';
-  if (TIBETAN_REGEX.test(trimmed)) {
-    try {
-      return cleanWylieKey(ewts.to_ewts(trimmed).replace(/[/_]+/g, ' ').replace(/\s+/g, ' '));
-    } catch {
-      return trimmed;
-    }
-  }
-  return cleanWylieKey(trimmed);
 }
 
 function cleanDefinition(raw: string): string {
@@ -415,29 +392,6 @@ function customDmToSearchHit(
     previewSource: 'dm',
     matchType,
   };
-}
-
-function extractCrossRefTerms(definitions: string[]): string[] {
-  const found = new Set<string>();
-  for (const def of definitions) {
-    CROSS_REF_REGEX.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = CROSS_REF_REGEX.exec(def)) !== null) {
-      const cleaned = normalizeForLookup(m[1]);
-      if (cleaned && cleaned.length <= 80 && !cleaned.includes('http')) {
-        found.add(cleaned);
-      }
-    }
-  }
-  return Array.from(found);
-}
-
-function getLetterBucket(wylieLower: string): string {
-  if (!wylieLower) return 'other';
-  const ch = wylieLower[0];
-  if (ch === "'" || ch === '’' || ch === '`') return "'";
-  if (ch >= 'a' && ch <= 'z') return ch;
-  return 'other';
 }
 
 function sourcePresenceCount(rec: LexiconRecord): number {
@@ -1074,34 +1028,6 @@ function getComponentTerms(wylie: string): Array<{
   return components;
 }
 
-type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
-
-function parseActiveDicts(raw: string): Set<LexiconSource> {
-  const result = new Set<LexiconSource>();
-  for (const part of raw.toLowerCase().split(',')) {
-    const trimmed = part.trim();
-    if (
-      trimmed === 'ry' ||
-      trimmed === 'iw' ||
-      trimmed === '84000' ||
-      trimmed === 'tcm' ||
-      trimmed === 'verb' ||
-      trimmed === 'dm'
-    ) {
-      result.add(trimmed);
-    }
-  }
-  if (result.size === 0) {
-    result.add('ry');
-    result.add('iw');
-    result.add('84000');
-    result.add('tcm');
-    result.add('verb');
-    result.add('dm');
-  }
-  return result;
-}
-
 function recordInSources(rec: LexiconRecord, sources: Set<LexiconSource>): boolean {
   return (
     (sources.has('ry') && rec.inRy) ||
@@ -1123,7 +1049,7 @@ function analyzePhrase(
   exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
 } {
-  const isTibetanInput = TIBETAN_REGEX.test(inputText);
+  const isTibetanInput = containsTibetan(inputText);
   const fullWylie = isTibetanInput
     ? ewts.to_ewts(inputText).replace(/\u0F0B/g, ' ').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim()
     : inputText.trim().replace(/_+/g, ' ').replace(/\s+/g, ' ');
@@ -1828,7 +1754,7 @@ async function startServer() {
     }
 
     const wylie = cleanWylieKey(
-      TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : rawWylie
+      containsTibetan(rawWylie) ? toWylieFromInput(rawWylie, ewts) : rawWylie
     ).replace(/[/;,.:!?()[\]]+$/g, '').trim();
 
     if (!wylie) {
@@ -1890,7 +1816,7 @@ async function startServer() {
       res.status(400).json({error: 'Missing wylie query parameter.'});
       return;
     }
-    const queryWylie = TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : cleanWylieKey(rawWylie);
+    const queryWylie = containsTibetan(rawWylie) ? toWylieFromInput(rawWylie, ewts) : cleanWylieKey(rawWylie);
     const existing = findCustomDmEntry(queryWylie);
     if (!existing) {
       res.status(404).json({error: 'Dharmamitra entry not found.'});
@@ -1926,8 +1852,8 @@ async function startServer() {
       return;
     }
 
-    const isTibetan = TIBETAN_REGEX.test(rawQ);
-    const normalizedQuery = isTibetan ? toWylieFromInput(rawQ) : cleanWylieKey(rawQ);
+    const isTibetan = containsTibetan(rawQ);
+    const normalizedQuery = isTibetan ? toWylieFromInput(rawQ, ewts) : cleanWylieKey(rawQ);
     const queryLower = normalizedQuery.toLowerCase();
 
     if (mode === 'english' && !isTibetan) {
@@ -1994,7 +1920,7 @@ async function startServer() {
       return;
     }
 
-    const queryWylie = TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : rawWylie;
+    const queryWylie = containsTibetan(rawWylie) ? toWylieFromInput(rawWylie, ewts) : rawWylie;
     const rec = findRecordByWylie(queryWylie);
     if (!rec) {
       const dm = findCustomDmEntry(queryWylie);
@@ -2167,16 +2093,16 @@ async function startServer() {
       res.status(400).json({error: 'Passage exceeds the 1,500-character limit.'});
       return;
     }
-    if (CJK_SCRIPT_REGEX.test(rawText) && !TIBETAN_REGEX.test(rawText)) {
+    if (CJK_SCRIPT_REGEX.test(rawText) && !containsTibetan(rawText)) {
       res.status(400).json({
         error: 'Only Tibetan Unicode or Wylie input is supported for English Explained mode.',
       });
       return;
     }
 
-    const isTibetan = TIBETAN_REGEX.test(rawText);
+    const isTibetan = containsTibetan(rawText);
     const tibetanText = isTibetan ? rawText : toTibetan(rawText);
-    const wylieText = isTibetan ? toWylieFromInput(rawText) : cleanWylieKey(rawText);
+    const wylieText = isTibetan ? toWylieFromInput(rawText, ewts) : cleanWylieKey(rawText);
 
     if (!tibetanText) {
       res.status(400).json({error: 'Could not interpret the passage as Tibetan or Wylie.'});

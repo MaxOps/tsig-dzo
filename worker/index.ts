@@ -19,6 +19,16 @@ import {
   type DpMatchInfo,
 } from '../src/lib/tibetanAnalysis';
 import {formatVerbinatorPreview} from '../src/lib/verbinator';
+import {
+  cleanWylieKey,
+  containsTibetan,
+  extractCrossRefTerms,
+  getLetterBucket,
+  normalizeForLookup,
+  parseActiveDicts,
+  toWylieFromInput,
+  type LexiconSource,
+} from '../src/lib/lookup';
 
 // Minimal Cloudflare Worker binding types so tsc --noEmit passes without extra packages
 interface D1PreparedStatement {
@@ -42,8 +52,6 @@ export interface Env {
   ADMIN_PASSCODE?: string;
   SESSION_SECRET?: string;
 }
-
-type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
 
 interface DbCustomEntry {
   wylie: string;
@@ -99,9 +107,6 @@ const FULL_COLS =
   `${SUMMARY_COLS}, e.ry_json, e.iw_json, e.e84_entries_json, e.e84_skt_json, e.e84_syn_json, e.tcm_json, e.verb_json, e.verb_info_json`;
 
 const ewts = new EwtsConverter();
-const TIBETAN_REGEX = /[\u0F00-\u0FFF]/;
-const CROSS_REF_REGEX = /\{([^}]+)\}/g;
-
 const CACHE_LONG = {'Cache-Control': 'public, max-age=86400'};
 const CACHE_SHORT = {'Cache-Control': 'public, max-age=3600'};
 
@@ -186,42 +191,12 @@ function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string,
   });
 }
 
-function cleanWylieKey(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\uFEFF/g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/[/_]+$/g, '')
-    .trim();
-}
-
-function normalizeForLookup(raw: string): string {
-  return cleanWylieKey(raw)
-    .replace(/^\/+\s*/, '')
-    .replace(/^\*|\*$/g, '')
-    .replace(/[;,.:]+$/g, '')
-    .trim();
-}
-
 function toTibetan(wylie: string): string {
   try {
     return ewts.to_unicode(wylie).replace(/་$/g, '').trim();
   } catch {
     return '';
   }
-}
-
-function toWylieFromInput(input: string): string {
-  const trimmed = input.trim();
-  if (!trimmed) return '';
-  if (TIBETAN_REGEX.test(trimmed)) {
-    try {
-      return cleanWylieKey(ewts.to_ewts(trimmed).replace(/[/_]+/g, ' ').replace(/\s+/g, ' '));
-    } catch {
-      return trimmed;
-    }
-  }
-  return cleanWylieKey(trimmed);
 }
 
 function dictWhereClause(dict: DictFilter, alias = 'e'): string {
@@ -233,14 +208,6 @@ function dictWhereClause(dict: DictFilter, alias = 'e'): string {
   if (dict === 'verb') return `${alias}.in_verb = 1`;
   if (dict === 'shared') return `${alias}.in_all = 1`;
   return '1 = 1';
-}
-
-function getLetterBucket(wylieLower: string): string {
-  if (!wylieLower) return 'other';
-  const ch = wylieLower[0];
-  if (ch === "'" || ch === '’' || ch === '`') return "'";
-  if (ch >= 'a' && ch <= 'z') return ch;
-  return 'other';
 }
 
 function truncateDmPreview(raw: string, maxLen = 135): string {
@@ -408,21 +375,6 @@ function rowToSearchHit(
     previewSource,
     matchType,
   };
-}
-
-function extractCrossRefTerms(definitions: string[]): string[] {
-  const found = new Set<string>();
-  for (const def of definitions) {
-    CROSS_REF_REGEX.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = CROSS_REF_REGEX.exec(def)) !== null) {
-      const cleaned = normalizeForLookup(m[1]);
-      if (cleaned && cleaned.length <= 80 && !cleaned.includes('http')) {
-        found.add(cleaned);
-      }
-    }
-  }
-  return Array.from(found);
 }
 
 function buildFtsQuery(rawQuery: string, dict: DictFilter): string | null {
@@ -687,32 +639,6 @@ async function searchEnglish(
   };
 }
 
-function parseActiveDicts(raw: string): Set<LexiconSource> {
-  const result = new Set<LexiconSource>();
-  for (const part of raw.toLowerCase().split(',')) {
-    const trimmed = part.trim();
-    if (
-      trimmed === 'ry' ||
-      trimmed === 'iw' ||
-      trimmed === '84000' ||
-      trimmed === 'tcm' ||
-      trimmed === 'verb' ||
-      trimmed === 'dm'
-    ) {
-      result.add(trimmed);
-    }
-  }
-  if (result.size === 0) {
-    result.add('ry');
-    result.add('iw');
-    result.add('84000');
-    result.add('tcm');
-    result.add('verb');
-    result.add('dm');
-  }
-  return result;
-}
-
 function rowInSources(row: DbEntrySummary, sources: Set<LexiconSource>): boolean {
   return (
     (sources.has('ry') && row.in_ry === 1) ||
@@ -735,7 +661,7 @@ async function handleAnalyze(
   exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
 }> {
-  const isTibetanInput = TIBETAN_REGEX.test(inputText);
+  const isTibetanInput = containsTibetan(inputText);
   const fullWylie = isTibetanInput
     ? ewts.to_ewts(inputText).replace(/\u0F0B/g, ' ').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim()
     : inputText.trim().replace(/_+/g, ' ').replace(/\s+/g, ' ');
@@ -1550,7 +1476,7 @@ export default {
           }
 
           const wylie = cleanWylieKey(
-            TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : rawWylie
+            containsTibetan(rawWylie) ? toWylieFromInput(rawWylie, ewts) : rawWylie
           )
             .replace(/[/;,.:!?()[\]]+$/g, '')
             .trim();
@@ -1632,8 +1558,8 @@ export default {
           if (!rawWylie) {
             return jsonResponse({error: 'Missing wylie query parameter.'}, 400);
           }
-          const queryWylie = TIBETAN_REGEX.test(rawWylie)
-            ? toWylieFromInput(rawWylie)
+          const queryWylie = containsTibetan(rawWylie)
+            ? toWylieFromInput(rawWylie, ewts)
             : cleanWylieKey(rawWylie);
           try {
             const existing = await env.DB.prepare(
@@ -1674,8 +1600,8 @@ export default {
           });
         }
 
-        const isTibetan = TIBETAN_REGEX.test(rawQ);
-        const normalizedQuery = isTibetan ? toWylieFromInput(rawQ) : cleanWylieKey(rawQ);
+        const isTibetan = containsTibetan(rawQ);
+        const normalizedQuery = isTibetan ? toWylieFromInput(rawQ, ewts) : cleanWylieKey(rawQ);
         const queryLower = normalizedQuery.toLowerCase();
 
         const searchHeaders =
@@ -1734,7 +1660,7 @@ export default {
         if (!rawWylie) {
           return jsonResponse({error: 'Missing wylie query parameter.'}, 400);
         }
-        const queryWylie = TIBETAN_REGEX.test(rawWylie) ? toWylieFromInput(rawWylie) : cleanWylieKey(rawWylie);
+        const queryWylie = containsTibetan(rawWylie) ? toWylieFromInput(rawWylie, ewts) : cleanWylieKey(rawWylie);
         const row = await env.DB.prepare(
           `SELECT ${FULL_COLS} FROM entries e WHERE e.wylie = ? OR e.wylie_lower = ? ORDER BY (e.wylie = ?) DESC, e.source_count DESC LIMIT 1`
         )
@@ -2074,7 +2000,7 @@ export default {
         if (rawText.length > 1500) {
           return jsonResponse({error: 'Passage exceeds the 1,500-character limit.'}, 400);
         }
-        if (CJK_SCRIPT_REGEX.test(rawText) && !TIBETAN_REGEX.test(rawText)) {
+        if (CJK_SCRIPT_REGEX.test(rawText) && !containsTibetan(rawText)) {
           return jsonResponse(
             {
               error:
@@ -2084,9 +2010,9 @@ export default {
           );
         }
 
-        const isTibetan = TIBETAN_REGEX.test(rawText);
+        const isTibetan = containsTibetan(rawText);
         const tibetanText = isTibetan ? rawText : toTibetan(rawText);
-        const wylieText = isTibetan ? toWylieFromInput(rawText) : cleanWylieKey(rawText);
+        const wylieText = isTibetan ? toWylieFromInput(rawText, ewts) : cleanWylieKey(rawText);
 
         if (!tibetanText) {
           return jsonResponse(

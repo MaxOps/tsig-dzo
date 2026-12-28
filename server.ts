@@ -1257,16 +1257,10 @@ function analyzePhrase(
     const syllables = trimmedPart.split(/\s+/).filter(Boolean);
     const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
     const choicesByStart = new Map(choices.map((choice) => [choice.start, choice]));
-    for (const start of choicesByStart.keys()) {
+    for (let start = 0; start < syllables.length; start++) {
       for (let len = 2; len <= Math.min(ANALYZE_MAX_LOOKAHEAD, syllables.length - start); len++) {
         const end = start + len;
-        let cursor = start;
-        while (cursor < end) {
-          const choice = choicesByStart.get(cursor);
-          if (!choice || choice.end !== cursor + 1) break;
-          cursor = choice.end;
-        }
-        if (cursor !== end) continue;
+        if (choicesByStart.get(start)?.end === end) continue;
 
         const phrase = syllables.slice(start, start + len).join(' ');
         const phraseKey = phrase.toLowerCase();

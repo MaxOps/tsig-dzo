@@ -661,6 +661,7 @@ async function handleAnalyze(
   isTibetanInput: boolean;
   exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
+  alternativeHeadwords: AnalysisSegment[];
 }> {
   const isTibetanInput = containsTibetan(inputText);
   const fullWylie = isTibetanInput
@@ -892,6 +893,8 @@ async function handleAnalyze(
   }
 
   const segments: AnalysisSegment[] = [];
+  const alternativeHeadwords: AnalysisSegment[] = [];
+  const seenAlternativeHeadwords = new Set<string>();
 
   for (const part of clauseParts) {
     const trimmed = part?.trim();
@@ -921,6 +924,26 @@ async function handleAnalyze(
 
     const syllables = trimmed.split(/\s+/).filter(Boolean);
     const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
+    const choicesByStart = new Map(choices.map((choice) => [choice.start, choice]));
+    for (let start = 0; start < syllables.length; start++) {
+      for (let len = 2; len <= Math.min(ANALYZE_MAX_LOOKAHEAD, syllables.length - start); len++) {
+        const end = start + len;
+        if (choicesByStart.get(start)?.end === end) continue;
+
+        const phrase = syllables.slice(start, end).join(' ');
+        const phraseKey = phrase.toLowerCase();
+        if (seenAlternativeHeadwords.has(phraseKey)) continue;
+        const phraseHit = lookupForDp(phrase);
+        if (!phraseHit) continue;
+        seenAlternativeHeadwords.add(phraseKey);
+        alternativeHeadwords.push(
+          phraseHit.payload.kind === 'row'
+            ? toMatchedSegment(phraseHit.payload.row, phrase)
+            : toDmMatchedSegment(phraseHit.payload.dm, phrase)
+        );
+      }
+    }
+
     for (const choice of choices) {
       if (choice.match) {
         const opts = choice.match.fusedSuffix
@@ -1011,6 +1034,7 @@ async function handleAnalyze(
     isTibetanInput,
     exactMatch,
     segments,
+    alternativeHeadwords,
   };
 }
 

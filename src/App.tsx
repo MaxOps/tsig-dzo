@@ -841,7 +841,13 @@ export default function App() {
             savedExplanationIds={savedExplanationIds}
             initialExplanation={explanationToOpen}
             onClearInitialExplanation={handleClearInitialExplanation}
-            onOpenInDictionary={(wylie) => selectTerm(wylie, {switchToDictionary: true})}
+            onOpenInDictionary={(wylie) => {
+              setQuery(wylie);
+              if (dictFilter !== 'all') {
+                setDictFilter('all');
+              }
+              selectTerm(wylie, {switchToDictionary: true});
+            }}
             onToggleBookmark={handleToggleBookmark}
             onToggleSaveExplanation={handleToggleSaveExplanation}
             onCustomEntriesChanged={refreshMetaCount}

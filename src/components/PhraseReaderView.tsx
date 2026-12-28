@@ -23,6 +23,7 @@ import {formatCompactSource} from '../lib/textParser';
 import {apiFetch} from '../lib/api';
 import {loadRecentPhrases, saveRecentPhrases} from '../lib/storage';
 import {EntryCanvas} from './EntryCanvas';
+import {DesktopPhraseScanner} from './DesktopPhraseScanner';
 
 type LexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
 
@@ -368,6 +369,7 @@ export function PhraseReaderView({
   const [savingCustom, setSavingCustom] = useState(false);
   const [saveCustomError, setSaveCustomError] = useState<string | null>(null);
   const [saveCustomNotice, setSaveCustomNotice] = useState<string | null>(null);
+  const [dmRefreshKey, setDmRefreshKey] = useState(0);
   const [recentPhrases, setRecentPhrases] = useState<string[]>(() => loadRecentPhrases());
   const explainRequestIdRef = useRef(0);
   const entryRequestIdRef = useRef(0);
@@ -796,6 +798,7 @@ export function PhraseReaderView({
       }
       setSaveDraft(null);
       setSaveCustomNotice(`Saved "${savedWylie}" to Dharmamitra.`);
+      setDmRefreshKey((k) => k + 1);
       const nextDicts: LexiconId[] = selectedDicts.includes('dm')
         ? selectedDicts
         : [...selectedDicts, 'dm'];
@@ -833,6 +836,7 @@ export function PhraseReaderView({
         onCustomEntriesChanged?.(data.dmHeadwords);
       }
       setSaveCustomNotice(`Removed "${wylie}" from Dharmamitra.`);
+      setDmRefreshKey((k) => k + 1);
       if (entry?.wylie.toLowerCase() === wylie.toLowerCase()) {
         setEntry(null);
         setEntryError('This Dharmamitra entry was removed.');
@@ -1345,7 +1349,26 @@ export function PhraseReaderView({
       {/* Segmentation Output */}
       {analysis && (
         <div className="space-y-8">
-          <section className="pb-7 border-b border-stone-200 dark:border-stone-800">
+          {/* Desktop Full-Phrase Scanner Table (lg+) */}
+          <DesktopPhraseScanner
+            analysis={analysis}
+            selectedDicts={selectedDicts}
+            scriptDisplay={scriptDisplay}
+            bookmarkedSet={bookmarkedSet}
+            isAdmin={isAdmin}
+            refreshKey={dmRefreshKey}
+            onOpenInDictionary={onOpenInDictionary}
+            onToggleBookmark={onToggleBookmark}
+            onRequestSaveCustomEntry={
+              isAdmin ? (wylie) => handleOpenSaveDraft(wylie, '') : undefined
+            }
+            onDeleteCustomEntry={
+              isAdmin ? (wylie) => void handleDeleteCustomEntry(wylie) : undefined
+            }
+          />
+
+          {/* Mobile & Tablet Word-by-word Breakdown (unchanged below lg) */}
+          <section className="lg:hidden pb-7 border-b border-stone-200 dark:border-stone-800">
             {analysis.exactMatch && wordCount > 1 && (
               <div className="mb-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-3 mb-3">
@@ -1541,10 +1564,10 @@ export function PhraseReaderView({
             </div>
           </section>
 
-          {/* Selected Segment Monograph */}
+          {/* Mobile & Tablet Selected Segment Monograph (unchanged below lg) */}
           {selectedSegment && (
-            <section className="lg:border lg:border-stone-200 lg:dark:border-stone-800 lg:bg-white lg:dark:bg-[#1B1815] lg:rounded-md">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-0 lg:px-10 pb-3 lg:py-3 border-b border-stone-200 dark:border-stone-800 text-xs text-[#6E655D] dark:text-[#A8A095]">
+            <section className="lg:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-0 pb-3 border-b border-stone-200 dark:border-stone-800 text-xs text-[#6E655D] dark:text-[#A8A095]">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span>Selected segment: {selectedSegment.wylie}</span>
                   {scopedEntry && !scopedEntryMissing && !loadingEntry && !entryError && (

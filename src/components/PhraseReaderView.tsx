@@ -974,10 +974,10 @@ export function PhraseReaderView({
           id="phrase-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          rows={3}
+          rows={1}
           aria-label="Tibetan Unicode or Wylie passage"
           placeholder="Paste Tibetan script (e.g. སེམས་ཀྱི་རང་བཞིན་འོད་གསལ་བ།) or Wylie..."
-          className="w-full resize-y bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md px-3.5 py-2.5 text-[17px] font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
+          className="block w-full min-h-[54px] [field-sizing:content] resize-y bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md px-3.5 py-3.5 text-[16px] leading-[1.5] font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-4 mt-4">

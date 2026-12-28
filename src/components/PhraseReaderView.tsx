@@ -1196,36 +1196,19 @@ export function PhraseReaderView({
                   </div>
                 )}
 
-                {analysis && !saveDraft && (
+                {isAdmin && analysis && !saveDraft && (
                   <div className="pt-4 border-t border-stone-200/80 dark:border-stone-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E655D] dark:text-[#A8A095]">
-                    {isAdmin ? (
-                      <>
-                        <span>
-                          Click any dashed green term above to save words absent from the four built-in dictionaries.
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenSaveDraft('', '')}
-                          className="inline-flex items-center gap-1.5 text-[#2F5D50] dark:text-[#7EB8A6] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <BookmarkPlus className="w-3.5 h-3.5" />
-                          <span>Add Dharmamitra entry</span>
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span>Sign in as admin to save missing terms to Dharmamitra.</span>
-                        {onRequireAdmin && (
-                          <button
-                            type="button"
-                            onClick={onRequireAdmin}
-                            className="inline-flex items-center gap-1.5 text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <span>Admin sign in</span>
-                          </button>
-                        )}
-                      </>
-                    )}
+                    <span>
+                      Click any dashed green term above to save words absent from the four built-in dictionaries.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSaveDraft('', '')}
+                      className="inline-flex items-center gap-1.5 text-[#2F5D50] dark:text-[#7EB8A6] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5" />
+                      <span>Add Dharmamitra entry</span>
+                    </button>
                   </div>
                 )}
               </div>

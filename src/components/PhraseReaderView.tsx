@@ -991,7 +991,7 @@ export function PhraseReaderView({
           rows={1}
           aria-label="Tibetan Unicode or Wylie passage"
           placeholder="Paste Tibetan script (e.g. སེམས་ཀྱི་རང་བཞིན་འོད་གསལ་བ།) or Wylie..."
-          className="block w-full min-h-[54px] [field-sizing:content] resize-y bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md px-3.5 py-3.5 text-[16px] leading-[1.5] font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
+          className="block w-full min-h-13.5 field-sizing-content resize-y bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md px-3.5 py-3.5 text-[16px] leading-normal font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
@@ -1381,7 +1381,7 @@ export function PhraseReaderView({
                     setSelectedSegmentIdx(-1);
                     void loadSegmentEntry(match.wylie);
                   }}
-                  className={`w-full sm:w-auto sm:min-w-[240px] sm:max-w-xl text-left px-3.5 py-2.5 rounded border transition-colors cursor-pointer ${
+                  className={`w-full sm:w-auto sm:min-w-60 sm:max-w-xl text-left px-3.5 py-2.5 rounded border transition-colors cursor-pointer ${
                     selectedSegmentIdx === -1
                       ? 'border-[#8B261D] dark:border-[#D97062] bg-[#8B261D]/6 dark:bg-[#D97062]/12'
                       : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] hover:border-stone-400 dark:hover:border-stone-600'
@@ -1467,7 +1467,7 @@ export function PhraseReaderView({
               onTouchStart={clearProgrammaticScrollGuard}
               onPointerDown={clearProgrammaticScrollGuard}
               onWheel={clearProgrammaticScrollGuard}
-              className="flex flex-nowrap sm:flex-wrap items-stretch gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory sm:snap-none -mx-6 px-6 scroll-pl-6 sm:mx-0 sm:px-0 sm:scroll-pl-0 pb-1 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex flex-nowrap sm:flex-wrap items-stretch gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory sm:snap-none -mx-6 px-6 scroll-pl-6 sm:mx-0 sm:px-0 sm:scroll-pl-0 pb-1 sm:pb-0 scrollbar-none [&::-webkit-scrollbar]:hidden"
             >
               {analysis.segments.map((seg, idx) => {
                 if (seg.isPunctuation) {
@@ -1497,7 +1497,7 @@ export function PhraseReaderView({
                     type="button"
                     data-seg-idx={idx}
                     onClick={() => handleSegmentClick(seg, idx)}
-                    className={`shrink-0 sm:shrink snap-start sm:snap-align-none text-left px-3.5 py-2.5 rounded border transition-colors min-w-[96px] max-w-[260px] cursor-pointer ${
+                    className={`shrink-0 sm:shrink snap-start sm:snap-align-none text-left px-3.5 py-2.5 rounded border transition-colors min-w-24 max-w-65 cursor-pointer ${
                       isSelected
                         ? 'border-[#8B261D] dark:border-[#D97062] bg-[#8B261D]/6 dark:bg-[#D97062]/12'
                         : seg.found

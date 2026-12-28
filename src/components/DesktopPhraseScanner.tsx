@@ -497,7 +497,7 @@ export function DesktopPhraseScanner({
               key={row.id}
               className={
                 isExact
-                  ? 'bg-[#8B261D]/[0.03] dark:bg-[#D97062]/[0.05]'
+                  ? 'bg-[#8B261D]/3 dark:bg-[#D97062]/5'
                   : !seg.found
                   ? 'bg-[#FBF9F5]/40 dark:bg-[#141210]/30'
                   : ''
@@ -525,12 +525,12 @@ export function DesktopPhraseScanner({
                     </div>
                   )}
                   {scriptDisplay !== 'wylie' && seg.tibetan && (
-                    <div className="font-tibetan text-[21px] leading-[1.4] text-[#1C1917] dark:text-[#F2EFE9] break-words">
+                    <div className="font-tibetan text-[21px] leading-[1.4] text-[#1C1917] dark:text-[#F2EFE9] wrap-break-word">
                       {seg.tibetan}
                     </div>
                   )}
                   {scriptDisplay !== 'tibetan' && (
-                    <div className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] mt-0.5 break-words">
+                    <div className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] mt-0.5 wrap-break-word">
                       {seg.wylie}
                       {seg.fusedSuffix && (
                         <span
@@ -543,7 +543,7 @@ export function DesktopPhraseScanner({
                     </div>
                   )}
                   {(sanskritList.length > 0 || (activeSet.has('84000') && seg.sanskrit)) && (
-                    <div className="text-xs italic text-[#1E3A5F] dark:text-[#93B5E1] mt-1 break-words">
+                    <div className="text-xs italic text-[#1E3A5F] dark:text-[#93B5E1] mt-1 wrap-break-word">
                       Skt.{' '}
                       {sanskritList.length > 0
                         ? `${sanskritList.slice(0, 3).join(', ')}${sanskritList.length > 3 ? '…' : ''}`
@@ -812,7 +812,7 @@ export function DesktopPhraseScanner({
                                   </span>
                                 </div>
                                 {(item.category || item.reasons.length > 0) && (
-                                  <div className="pl-[22px] text-[11px] text-[#6E655D] dark:text-[#A8A095]">
+                                  <div className="pl-5.5 text-[11px] text-[#6E655D] dark:text-[#A8A095]">
                                     {[
                                       item.category,
                                       ...item.reasons,
@@ -824,11 +824,11 @@ export function DesktopPhraseScanner({
                               </div>
                               <div className="min-w-0 space-y-1">
                                 {item.source === 'tcm' ? (
-                                  <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] break-words">
+                                  <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] wrap-break-word">
                                     {item.rawText}
                                   </p>
                                 ) : item.source === 'dm' ? (
-                                  <p className="text-[15px] leading-[1.72] text-[#292524] dark:text-[#E7E2D9] whitespace-pre-wrap break-words">
+                                  <p className="text-[15px] leading-[1.72] text-[#292524] dark:text-[#E7E2D9] whitespace-pre-wrap wrap-break-word">
                                     {item.rawText}
                                   </p>
                                 ) : (
@@ -931,7 +931,7 @@ export function DesktopPhraseScanner({
                               </span>
                             </div>
                             {scoped.e84Sanskrit.length > 0 && (
-                              <div className="text-[11.5px] font-normal italic text-[#6E655D] dark:text-[#A8A095] break-words">
+                              <div className="text-[11.5px] font-normal italic text-[#6E655D] dark:text-[#A8A095] wrap-break-word">
                                 Sanskrit: {scoped.e84Sanskrit.join(', ')}
                               </div>
                             )}
@@ -1005,7 +1005,7 @@ export function DesktopPhraseScanner({
                                     {sIdx + 1}.
                                   </span>
                                 )}
-                                <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] break-words">
+                                <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] wrap-break-word">
                                   {sense}
                                 </p>
                               </li>
@@ -1080,7 +1080,7 @@ export function DesktopPhraseScanner({
                             {scoped.dm.map((sense, sIdx) => (
                               <p
                                 key={sIdx}
-                                className="text-[15px] leading-[1.72] text-[#292524] dark:text-[#E7E2D9] whitespace-pre-wrap break-words"
+                                className="text-[15px] leading-[1.72] text-[#292524] dark:text-[#E7E2D9] whitespace-pre-wrap wrap-break-word"
                               >
                                 {sense}
                               </p>

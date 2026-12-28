@@ -1,4 +1,4 @@
-import type {AnalysisSegment, MorphologyTag, SyntaxHint} from '../types';
+import type {AnalysisSegment, MorphologyTag, SyntaxHint} from '../types.ts';
 
 export const ANALYZE_MAX_LOOKAHEAD = 8;
 

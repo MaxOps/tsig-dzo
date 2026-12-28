@@ -11,8 +11,8 @@ import {
   getStandaloneMorphology,
   segmentClauseDP,
   type DpMatchInfo,
-} from './src/lib/tibetanAnalysis';
-import type {MorphologyTag, SyntaxHint} from './src/types';
+} from './src/lib/tibetanAnalysis.ts';
+import type {MorphologyTag, SyntaxHint} from './src/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

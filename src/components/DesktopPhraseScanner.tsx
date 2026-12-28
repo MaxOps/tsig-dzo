@@ -223,6 +223,10 @@ export function DesktopPhraseScanner({
     if (analysis.exactMatch && wordCount > 1) {
       list.push({id: 'exact', seg: analysis.exactMatch, segIdx: -1, isExact: true});
     }
+    analysis.segments.forEach((seg, idx) => {
+      if (seg.isPunctuation) return;
+      list.push({id: `seg-${idx}`, seg, segIdx: idx, isExact: false});
+    });
     analysis.alternativeHeadwords?.forEach((seg, idx) => {
       list.push({
         id: `alternative-${idx}`,
@@ -231,10 +235,6 @@ export function DesktopPhraseScanner({
         isExact: false,
         isAlternative: true,
       });
-    });
-    analysis.segments.forEach((seg, idx) => {
-      if (seg.isPunctuation) return;
-      list.push({id: `seg-${idx}`, seg, segIdx: idx, isExact: false});
     });
     return list;
   }, [analysis, wordCount]);

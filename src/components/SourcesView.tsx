@@ -12,20 +12,20 @@ export function SourcesView({meta}: SourcesViewProps) {
           Lexicon scope &amp; attribution
         </p>
         <h1 className="font-display text-[clamp(2rem,3.5vw,3rem)] leading-[1.12] text-[#1C1917] dark:text-[#F2EFE9] text-balance">
-          Rangjung Yeshe, Ives Waldo, 84000, and Tshig Mdzod Chen Mo
+          Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, and Verbinator
         </h1>
         <p className="text-[15px] text-[#57534E] dark:text-[#A8A095] mt-3 leading-relaxed">
-          This workspace unites four foundational Tibetan Buddhist lexicons—three
-          Tibetan–English glossaries alongside the monolingual Tibetan{' '}
-          <em>Bod rgya tshig mdzod chen mo</em> rendered directly in Tibetan script—loaded from
-          their complete pipe-delimited source editions so searches, Sanskrit equivalents, and
-          cross-references resolve immediately against every authentic entry.
+          This workspace unites four core Tibetan Buddhist lexicons—three Tibetan–English
+          glossaries alongside the monolingual Tibetan <em>Bod rgya tshig mdzod chen mo</em>{' '}
+          rendered directly in Tibetan script—together with Nathan Hill&apos;s{' '}
+          <em>Verbinator</em> verb dictionary for stems, transitivity, volition, and syntactic
+          frames.
         </p>
       </div>
 
       {/* Real Exact Corpus Figures */}
       {meta && (
-        <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6 py-6 border-y border-stone-200 dark:border-stone-800 mb-10">
+        <section className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-6 py-6 border-y border-stone-200 dark:border-stone-800 mb-10">
           <div>
             <div className="font-display text-3xl font-medium text-[#1C1917] dark:text-[#F2EFE9] tabular-nums">
               {meta.totalHeadwords.toLocaleString()}
@@ -64,6 +64,14 @@ export function SourcesView({meta}: SourcesViewProps) {
             </div>
             <div className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
               Tshig Mdzod Chen Mo
+            </div>
+          </div>
+          <div>
+            <div className="font-display text-3xl font-medium text-[#5B3E6B] dark:text-[#C9A7DB] tabular-nums">
+              {(meta.verbHeadwords ?? 0).toLocaleString()}
+            </div>
+            <div className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1">
+              Verbinator verbs
             </div>
           </div>
           <div>
@@ -143,6 +151,25 @@ export function SourcesView({meta}: SourcesViewProps) {
             {meta ? `${meta.tcmHeadwords.toLocaleString()} headwords` : ''}
           </p>
         </section>
+
+        <section className="md:col-span-2">
+          <h2 className="font-display text-2xl font-semibold text-[#5B3E6B] dark:text-[#C9A7DB] pb-2 border-b border-[#5B3E6B]/25 dark:border-[#C9A7DB]/30 mb-4">
+            Verbinator
+          </h2>
+          <p className="text-sm leading-relaxed text-[#292524] dark:text-[#E7E2D9] mb-3">
+            Nathan Hill&apos;s Tibetan Verb Dictionary, compiling comparative verb stems
+            (present, past, future, imperative), transitivity and volition classifications, and
+            syntactic argument frames (such as <span className="font-mono-ref text-xs">[Erg. Abs.]</span>)
+            from classical grammatical sources. Used across the Phrase Reader to resolve inflected
+            stems back to their headword and sharpen syntax hints.
+          </p>
+          <p className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
+            26-Verbinator ·{' '}
+            {meta?.verbEntries
+              ? `${meta.verbEntries.toLocaleString()} entries · ${(meta.verbHeadwords ?? 0).toLocaleString()} headwords`
+              : 'Tibetan verb stems & syntax frames'}
+          </p>
+        </section>
       </div>
 
       {/* Notation Guide & Open Source Credit */}
@@ -186,6 +213,15 @@ export function SourcesView({meta}: SourcesViewProps) {
               <dd className="text-[#44403C] dark:text-[#C8C0B4]">
                 Monolingual Tibetan definitions from <em>Bod rgya tshig mdzod chen mo</em>,
                 converted into Tibetan script and indexed by Tibetan/Wylie headword.
+              </dd>
+            </div>
+            <div className="flex gap-4">
+              <dt className="font-mono-ref text-xs text-[#5B3E6B] dark:text-[#C9A7DB] w-24 shrink-0 pt-0.5">
+                VN
+              </dt>
+              <dd className="text-[#44403C] dark:text-[#C8C0B4]">
+                Verbinator verb paradigms (Present, Past, Future, Imperative), transitivity,
+                volition, and syntactic case frames from Nathan Hill&apos;s verb lexicon.
               </dd>
             </div>
             <div className="flex gap-4">

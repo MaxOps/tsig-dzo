@@ -70,13 +70,15 @@ export function formatSourceLabel(
   inIw: boolean,
   in84000 = false,
   inTcm = false,
-  inDm = false
+  inDm = false,
+  inVerb = false
 ): string {
   const parts: string[] = [];
   if (inRy) parts.push('Rangjung Yeshe');
   if (inIw) parts.push('Ives Waldo');
   if (in84000) parts.push('84000');
   if (inTcm) parts.push('Tshig Mdzod Chen Mo');
+  if (inVerb) parts.push('Verbinator');
   if (inDm) parts.push('Dharmamitra');
   return parts.length > 0 ? parts.join(' · ') : 'Unindexed';
 }
@@ -86,13 +88,15 @@ export function formatCompactSource(
   inIw: boolean,
   in84000 = false,
   inTcm = false,
-  inDm = false
+  inDm = false,
+  inVerb = false
 ): string {
   const parts: string[] = [];
   if (inRy) parts.push('RY');
   if (inIw) parts.push('IW');
   if (in84000) parts.push('84000');
   if (inTcm) parts.push('TCM');
+  if (inVerb) parts.push('VN');
   if (inDm) parts.push('DM');
   return parts.length > 0 ? parts.join(' · ') : '—';
 }

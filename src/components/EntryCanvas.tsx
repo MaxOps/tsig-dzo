@@ -111,17 +111,21 @@ export function EntryCanvas({
     Number(entry.inIw) +
     Number(entry.in84000) +
     Number(entry.inTcm) +
+    Number(Boolean(entry.inVerb)) +
     Number(Boolean(entry.inDm));
   const totalSenses =
     entry.ry.length +
     entry.iw.length +
     entry.e84Entries.length +
     entry.tcm.length +
+    (entry.verb?.length ?? 0) +
     (entry.dm?.length ?? 0);
   const showTibetan = scriptDisplay !== 'wylie' && Boolean(entry.tibetan);
   const showWylie = !compactHeader || scriptDisplay === 'wylie' || !entry.tibetan;
   const lastActiveSource = entry.inDm
     ? 'dm'
+    : entry.inVerb
+    ? 'verb'
     : entry.inTcm
     ? 'tcm'
     : entry.in84000
@@ -133,7 +137,14 @@ export function EntryCanvas({
   const metaCaption = (
     <>
       <span>
-        {formatCompactSource(entry.inRy, entry.inIw, entry.in84000, entry.inTcm, entry.inDm)}
+        {formatCompactSource(
+          entry.inRy,
+          entry.inIw,
+          entry.in84000,
+          entry.inTcm,
+          entry.inDm,
+          entry.inVerb
+        )}
       </span>
       <span aria-hidden="true">·</span>
       <span className="tabular-nums">
@@ -515,6 +526,166 @@ export function EntryCanvas({
           </section>
         )}
 
+        {entry.inVerb && (entry.verb?.length ?? 0) > 0 && (
+          <section
+            aria-labelledby="verb-heading"
+            className={
+              activeSourceCount === 3 &&
+              compareLayout === 'parallel' &&
+              lastActiveSource === 'verb'
+                ? 'xl:col-span-2'
+                : undefined
+            }
+          >
+            <div className="hidden sm:flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#5B3E6B]/25 dark:border-[#C9A7DB]/30">
+              <h2
+                id="verb-heading"
+                className="font-display text-xl font-semibold text-[#5B3E6B] dark:text-[#C9A7DB]"
+              >
+                Verbinator
+              </h2>
+              <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums whitespace-nowrap shrink-0">
+                {entry.verb!.length} {entry.verb!.length === 1 ? 'entry' : 'entries'}
+              </span>
+            </div>
+
+            <div className="space-y-5">
+              {entry.verb!.map((rawDef, idx) => {
+                const info = entry.verbInfo?.[idx];
+                const hasParadigm = Boolean(
+                  info &&
+                    (info.present.length > 0 ||
+                      info.past.length > 0 ||
+                      info.future.length > 0 ||
+                      info.imperative.length > 0)
+                );
+                const metaParts: string[] = [];
+                if (info?.transitivity) {
+                  metaParts.push(
+                    info.transitivity === 'both' ? 'trans. / intrans.' : info.transitivity
+                  );
+                }
+                if (info?.volition) {
+                  metaParts.push(
+                    info.volition === 'both' ? 'vol. / invol.' : info.volition
+                  );
+                }
+                if (info?.isAuxiliary) {
+                  metaParts.push('auxiliary');
+                }
+                const stemRows = hasParadigm
+                  ? ([
+                      {label: 'Present', stems: info!.present},
+                      {label: 'Past', stems: info!.past},
+                      {label: 'Future', stems: info!.future},
+                      {label: 'Imperative', stems: info!.imperative},
+                    ] as const).filter((row) => row.stems.length > 0)
+                  : [];
+
+                return (
+                  <div key={idx} className={entry.verb!.length > 1 ? 'flex gap-3.5' : ''}>
+                    {entry.verb!.length > 1 && (
+                      <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[5px] shrink-0 w-5">
+                        {idx + 1}.
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-3">
+                      {idx === 0 && (
+                        <div className="sm:hidden">
+                          <LexiconSourceBadge source="VN" />
+                        </div>
+                      )}
+                      {(metaParts.length > 0 || (info?.syntaxFrames.length ?? 0) > 0) && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6E655D] dark:text-[#A8A095]">
+                          {metaParts.map((part, pIdx) => (
+                            <span key={part} className="inline-flex items-center gap-2.5">
+                              {pIdx > 0 && <span aria-hidden="true">·</span>}
+                              <span className="capitalize italic text-[#5B3E6B] dark:text-[#C9A7DB]">
+                                {part}
+                              </span>
+                            </span>
+                          ))}
+                          {info?.syntaxFrames.map((frame) => (
+                            <span
+                              key={frame}
+                              className="inline-flex items-center gap-2.5"
+                            >
+                              {metaParts.length > 0 && <span aria-hidden="true">·</span>}
+                              <span className="font-mono-ref text-[11.5px] text-[#44403C] dark:text-[#D6CFC5]">
+                                [{frame}]
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {stemRows.length > 0 && (
+                        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-3 py-3 border-y border-stone-200/80 dark:border-stone-800/80">
+                          {stemRows.map((row) => (
+                            <div key={row.label} className="min-w-0">
+                              <dt className="text-[11px] font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] mb-1">
+                                {row.label}
+                              </dt>
+                              <dd className="flex flex-wrap gap-x-2 gap-y-1 text-[14.5px]">
+                                {row.stems.map((stem, sIdx) => {
+                                  const refInfo = entry.crossRefs[stem];
+                                  const canLink = refInfo?.exists ?? false;
+                                  return (
+                                    <span key={`${stem}-${sIdx}`}>
+                                      {canLink ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => onSelectTerm(refInfo.wylie)}
+                                          className="underline decoration-[#5B3E6B]/40 dark:decoration-[#C9A7DB]/45 underline-offset-[3px] text-[#5B3E6B] dark:text-[#C9A7DB] hover:decoration-current transition-colors cursor-pointer"
+                                        >
+                                          {scriptDisplay === 'tibetan' && refInfo.tibetan ? (
+                                            <span className="font-tibetan text-[16px]">
+                                              {refInfo.tibetan}
+                                            </span>
+                                          ) : scriptDisplay === 'both' && refInfo.tibetan ? (
+                                            <>
+                                              <span className="font-tibetan text-[16px]">
+                                                {refInfo.tibetan}
+                                              </span>
+                                              <span className="text-xs opacity-80 ml-1">
+                                                ({refInfo.wylie})
+                                              </span>
+                                            </>
+                                          ) : (
+                                            refInfo.wylie
+                                          )}
+                                        </button>
+                                      ) : (
+                                        <span className="text-[#1C1917] dark:text-[#F2EFE9]">
+                                          {stem}
+                                        </span>
+                                      )}
+                                      {sIdx < row.stems.length - 1 && (
+                                        <span className="text-[#6E655D] dark:text-[#A8A095]">,</span>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+
+                      <RichDefinition
+                        text={rawDef}
+                        crossRefs={entry.crossRefs}
+                        scriptDisplay={scriptDisplay}
+                        onSelectTerm={onSelectTerm}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {entry.inDm && (entry.dm?.length ?? 0) > 0 && (
           <section aria-labelledby="dm-heading">
             <div className="hidden sm:flex items-baseline justify-between gap-4 pb-2.5 mb-4 border-b border-[#2F5D50]/25 dark:border-[#7EB8A6]/30">
@@ -598,7 +769,8 @@ export function EntryCanvas({
                       comp.inIw,
                       comp.in84000,
                       comp.inTcm,
-                      comp.inDm
+                      comp.inDm,
+                      comp.inVerb
                     )}
                   </span>
                 </div>
@@ -653,7 +825,8 @@ export function EntryCanvas({
                       rel.inIw,
                       rel.in84000,
                       rel.inTcm,
-                      rel.inDm
+                      rel.inDm,
+                      rel.inVerb
                     )}
                   </span>
                 </div>

@@ -55,6 +55,7 @@ export function SavedView({
       b.iwPreview.toLowerCase().includes(q) ||
       (b.e84Preview || '').toLowerCase().includes(q) ||
       (b.tcmPreview || '').includes(q) ||
+      (b.verbPreview || '').toLowerCase().includes(q) ||
       b.note.toLowerCase().includes(q)
     );
   });
@@ -95,7 +96,8 @@ export function SavedView({
             b.inIw,
             Boolean(b.in84000),
             Boolean(b.inTcm),
-            Boolean(b.inDm)
+            Boolean(b.inDm),
+            Boolean(b.inVerb)
           )
         ),
         escapeCsvCell(b.ryPreview),
@@ -137,13 +139,15 @@ export function SavedView({
             b.inIw,
             Boolean(b.in84000),
             Boolean(b.inTcm),
-            Boolean(b.inDm)
+            Boolean(b.inDm),
+            Boolean(b.inVerb)
           )}`
         );
         if (b.ryPreview) sections.push(`- **Rangjung Yeshe:** ${b.ryPreview}`);
         if (b.iwPreview) sections.push(`- **Ives Waldo:** ${b.iwPreview}`);
         if (b.e84Preview) sections.push(`- **84000:** ${b.e84Preview}`);
         if (b.tcmPreview) sections.push(`- **Tshig Mdzod Chen Mo:** ${b.tcmPreview}`);
+        if (b.verbPreview) sections.push(`- **Verbinator:** ${b.verbPreview}`);
         if (b.dmPreview) sections.push(`- **Dharmamitra:** ${b.dmPreview}`);
         if (b.note) sections.push(`- **Notes:** ${b.note}`);
         sections.push('');
@@ -342,7 +346,8 @@ export function SavedView({
                           item.inIw,
                           Boolean(item.in84000),
                           Boolean(item.inTcm),
-                          Boolean(item.inDm)
+                          Boolean(item.inDm),
+                          Boolean(item.inVerb)
                         )}
                       </p>
                       <div className="flex items-center gap-4 mt-3 text-xs">
@@ -398,6 +403,14 @@ export function SavedView({
                           <span className="font-tibetan text-[16px] leading-[1.8]">
                             {item.tcmPreview}
                           </span>
+                        </p>
+                      )}
+                      {item.verbPreview && (
+                        <p className="text-sm text-[#292524] dark:text-[#E7E2D9] leading-relaxed">
+                          <span className="text-xs font-medium text-[#5B3E6B] dark:text-[#C9A7DB] mr-2">
+                            VN
+                          </span>
+                          {item.verbPreview}
                         </p>
                       )}
                       <textarea

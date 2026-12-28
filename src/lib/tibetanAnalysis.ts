@@ -442,10 +442,18 @@ function annotateSingleClause(clause: AnalysisSegment[]): void {
         head.syntax = {role: 'coordinated', label: 'With / And', confidence: 'likely'};
         break;
       case 'converb':
-        head.syntax = {role: 'converb-verb', label: 'Clause verb', confidence: 'likely'};
+        head.syntax = {
+          role: 'converb-verb',
+          label: 'Clause verb',
+          confidence: head.verbInfo ? 'high' : 'likely',
+        };
         break;
       case 'declarative':
-        head.syntax = {role: 'predicate', label: 'Predicate', confidence: 'likely'};
+        head.syntax = {
+          role: 'predicate',
+          label: 'Predicate',
+          confidence: head.verbInfo ? 'high' : 'likely',
+        };
         break;
       default:
         break;
@@ -469,17 +477,33 @@ function annotateSingleClause(clause: AnalysisSegment[]): void {
     if (!hasPredicateAlready && !lastSeg.syntax && lastSeg.morphology?.kind !== 'negation') {
       const prev = lastIdx > 0 ? clause[lastIdx - 1] : null;
       const precededByNegation = prev?.morphology?.kind === 'negation';
+      const isKnownVerb = Boolean(lastSeg.verbInfo);
       lastSeg.syntax = {
         role: 'predicate',
         label: 'Predicate',
-        confidence: precededByNegation ? 'likely' : 'tentative',
+        confidence: isKnownVerb
+          ? precededByNegation
+            ? 'high'
+            : 'likely'
+          : precededByNegation
+          ? 'likely'
+          : 'tentative',
       };
     }
 
-    // Pass 4: Tentative unmarked Object / Absolutive between an Agent and a Predicate
+    // Pass 4: Unmarked Object / Absolutive between an Agent and a Predicate
     const agentIdx = clause.findIndex((s) => s.syntax?.role === 'agent');
     const predIdx = clause.findIndex((s) => s.syntax?.role === 'predicate');
-    if (agentIdx !== -1 && predIdx !== -1 && agentIdx < predIdx) {
+    const predVerb = predIdx !== -1 ? clause[predIdx].verbInfo : undefined;
+    const isExplicitlyIntransitive =
+      predVerb?.transitivity === 'intransitive' &&
+      !predVerb.syntaxFrames.some((f) => /erg/i.test(f));
+
+    if (agentIdx !== -1 && predIdx !== -1 && agentIdx < predIdx && !isExplicitlyIntransitive) {
+      const isConfirmedTransitive =
+        predVerb?.transitivity === 'transitive' ||
+        predVerb?.transitivity === 'both' ||
+        Boolean(predVerb?.syntaxFrames.some((f) => /erg/i.test(f)));
       for (let k = agentIdx + 1; k < predIdx; k++) {
         const mid = clause[k];
         if (isStandaloneParticleSegment(mid)) continue;
@@ -491,7 +515,11 @@ function annotateSingleClause(clause: AnalysisSegment[]): void {
           k + 1 < predIdx &&
           clause[k + 1].morphology?.role === 'genitive';
         if (nextIsGenitiveMod) continue;
-        mid.syntax = {role: 'object', label: 'Object', confidence: 'tentative'};
+        mid.syntax = {
+          role: 'object',
+          label: 'Object',
+          confidence: isConfirmedTransitive ? 'likely' : 'tentative',
+        };
         break;
       }
     }

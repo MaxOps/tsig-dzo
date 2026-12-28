@@ -1,7 +1,8 @@
 import type {AnalysisSegment, EntryDetail} from '../types';
 import {stripMarkupForExport} from './textParser';
+import {formatVerbinatorPreview} from './verbinator';
 
-export type RankingLexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+export type RankingLexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
 
 export interface RankedSense {
   id: string;
@@ -100,7 +101,13 @@ export function buildPhraseRankingContext(
     if (idx === excludeIdx || seg.isPunctuation || !seg.found) return;
     if (seg.isDomainTerm) domainTermCount++;
 
-    const combined = [seg.ryPreview, seg.iwPreview, seg.e84Preview, seg.dmPreview ?? '']
+    const combined = [
+      seg.ryPreview,
+      seg.iwPreview,
+      seg.e84Preview,
+      seg.verbPreview ?? '',
+      seg.dmPreview ?? '',
+    ]
       .filter(Boolean)
       .join(' ');
     if (!combined) return;
@@ -172,6 +179,21 @@ function collectRawSenses(scoped: EntryDetail): RankedSense[] {
       rawText: raw,
       displayText,
       isTibetanOnly: true,
+      score: 0,
+      originalIndex: order++,
+      reasons: [],
+    });
+  });
+
+  (scoped.verb ?? []).forEach((raw) => {
+    const displayText = formatVerbinatorPreview(raw);
+    if (!displayText) return;
+    senses.push({
+      id: `verb-${order}`,
+      source: 'verb',
+      rawText: raw,
+      displayText,
+      isTibetanOnly: false,
       score: 0,
       originalIndex: order++,
       reasons: [],
@@ -291,11 +313,14 @@ export function rankSegmentSenses(
       }
     }
 
-    // 2. Syntactic slot matching (verb vs noun)
+    // 2. Syntactic slot matching (verb vs noun), strengthened by Verbinator
     if (!isStandaloneParticle && !sense.isTibetanOnly) {
       if (isVerbSlot) {
-        if (VERB_LEAD_RE.test(sense.displayText) || VERB_TAG_RE.test(sense.displayText)) {
-          score += 9;
+        if (sense.source === 'verb') {
+          score += seg.verbInfo ? 12 : 8;
+          reasons.push(seg.verbInfo?.transitivity ? `Verb (${seg.verbInfo.transitivity})` : 'Verb slot');
+        } else if (VERB_LEAD_RE.test(sense.displayText) || VERB_TAG_RE.test(sense.displayText)) {
+          score += seg.verbInfo ? 11 : 9;
           reasons.push('Matches verb slot');
         } else if (sense.category === 'person' || sense.category === 'place') {
           score -= 7;
@@ -305,8 +330,11 @@ export function rankSegmentSenses(
           score += 5;
           if (sense.category === 'term') reasons.push('Term sense');
         }
-        if (VERB_LEAD_RE.test(sense.displayText) && !NOUN_TAG_RE.test(sense.displayText)) {
-          score -= 3;
+        if (
+          (sense.source === 'verb' || VERB_LEAD_RE.test(sense.displayText)) &&
+          !NOUN_TAG_RE.test(sense.displayText)
+        ) {
+          score -= 4;
         }
       }
     }

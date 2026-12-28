@@ -23,7 +23,7 @@ import {
 } from '../lib/contextRanking';
 import {RichDefinition} from './RichDefinition';
 
-type ScannerLexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+type ScannerLexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
 
 interface DesktopPhraseScannerProps {
   analysis: AnalyzeResponse;
@@ -50,6 +50,7 @@ const SOURCE_CODE_CLASSES: Record<ScannerLexiconId, string> = {
   iw: 'text-[#1C1917] dark:text-[#F2EFE9]',
   '84000': 'text-[#1E3A5F] dark:text-[#93B5E1]',
   tcm: 'text-[#7C4A03] dark:text-[#E5B567]',
+  verb: 'text-[#5B3E6B] dark:text-[#C9A7DB]',
   dm: 'text-[#2F5D50] dark:text-[#7EB8A6]',
 };
 
@@ -58,6 +59,7 @@ const SOURCE_ABBR: Record<ScannerLexiconId, string> = {
   iw: 'IW',
   '84000': '84000',
   tcm: 'TCM',
+  verb: 'VN',
   dm: 'DM',
 };
 
@@ -66,6 +68,7 @@ const SOURCE_FULL: Record<ScannerLexiconId, string> = {
   iw: 'Ives Waldo',
   '84000': '84000',
   tcm: 'Tshig Mdzod Chen Mo',
+  verb: 'Verbinator',
   dm: 'Dharmamitra',
 };
 
@@ -80,6 +83,7 @@ function scopeEntry(
   const inIw = active.has('iw') && entry.inIw;
   const in84000 = active.has('84000') && entry.in84000;
   const inTcm = active.has('tcm') && entry.inTcm;
+  const inVerb = active.has('verb') && Boolean(entry.inVerb);
   const inDm = active.has('dm') && Boolean(entry.inDm);
   return {
     ...entry,
@@ -87,10 +91,13 @@ function scopeEntry(
     inIw,
     in84000,
     inTcm,
+    inVerb,
     inDm,
     ry: inRy ? entry.ry : [],
     iw: inIw ? entry.iw : [],
     tcm: inTcm ? entry.tcm : [],
+    verb: inVerb ? entry.verb ?? [] : [],
+    verbInfo: inVerb ? entry.verbInfo ?? [] : [],
     dm: inDm ? entry.dm ?? [] : [],
     e84Entries: in84000 ? entry.e84Entries : [],
     e84Sanskrit: in84000 ? entry.e84Sanskrit : [],
@@ -104,6 +111,7 @@ function getScopedTotalSenses(entry: EntryDetail): number {
     entry.iw.length +
     entry.e84Entries.length +
     entry.tcm.length +
+    (entry.verb?.length ?? 0) +
     (entry.dm?.length ?? 0)
   );
 }
@@ -129,6 +137,13 @@ function getFirstDefinition(
     if (scoped.tcm.length > 0) {
       return {text: scoped.tcm[0].trim(), isTibetanOnly: true};
     }
+    if (scoped.verb && scoped.verb.length > 0) {
+      const meaning = scoped.verbInfo?.[0]?.meaning;
+      return {
+        text: meaning || stripMarkupForExport(scoped.verb[0]),
+        isTibetanOnly: false,
+      };
+    }
     if (scoped.dm && scoped.dm.length > 0) {
       return {text: stripMarkupForExport(scoped.dm[0]), isTibetanOnly: false};
     }
@@ -138,12 +153,14 @@ function getFirstDefinition(
   const iwP = active.has('iw') ? seg.iwPreview : '';
   const e84P = active.has('84000') ? seg.e84Preview : '';
   const tcmP = active.has('tcm') ? seg.tcmPreview : '';
+  const verbP = active.has('verb') ? seg.verbPreview ?? '' : '';
   const dmP = active.has('dm') ? seg.dmPreview ?? '' : '';
 
   if (ryP) return {text: ryP, isTibetanOnly: false};
   if (iwP) return {text: iwP, isTibetanOnly: false};
   if (e84P) return {text: e84P, isTibetanOnly: false};
   if (tcmP) return {text: tcmP, isTibetanOnly: true};
+  if (verbP) return {text: verbP, isTibetanOnly: false};
   if (dmP) return {text: dmP, isTibetanOnly: false};
   return {text: '', isTibetanOnly: false};
 }
@@ -157,6 +174,7 @@ function getSourceCodes(
   if (active.has('iw') && seg.inIw) out.push('iw');
   if (active.has('84000') && seg.in84000) out.push('84000');
   if (active.has('tcm') && seg.inTcm) out.push('tcm');
+  if (active.has('verb') && seg.inVerb) out.push('verb');
   if (active.has('dm') && seg.inDm) out.push('dm');
   return out;
 }
@@ -561,6 +579,29 @@ export function DesktopPhraseScanner({
                         className: 'text-[#6E655D] dark:text-[#A8A095]',
                       });
                     }
+                    if (activeSet.has('verb') && seg.verbInfo) {
+                      const vi = seg.verbInfo;
+                      const parts: string[] = [];
+                      if (vi.isInflectedStem && vi.tenses.length > 0) {
+                        parts.push(`${vi.tenses.join('/')} stem of ${vi.lemma}`);
+                      } else if (vi.tenses.length > 0) {
+                        parts.push(`Verb (${vi.tenses.join('/')})`);
+                      } else {
+                        parts.push('Verb');
+                      }
+                      if (vi.transitivity === 'transitive') parts.push('trans.');
+                      else if (vi.transitivity === 'intransitive') parts.push('intrans.');
+                      else if (vi.transitivity === 'both') parts.push('trans./intrans.');
+                      if (vi.syntaxFrames.length > 0) {
+                        parts.push(`[${vi.syntaxFrames[0]}]`);
+                      }
+                      cues.push({
+                        key: 'verb',
+                        text: parts.join(' '),
+                        className: 'text-[#5B3E6B] dark:text-[#C9A7DB]',
+                        title: `Verbinator lemma: ${vi.lemma}`,
+                      });
+                    }
                     if (activeSet.has('84000') && seg.isDomainTerm) {
                       const catLabel = seg.domainCategory
                         ? `84000 ${seg.domainCategory}`
@@ -952,6 +993,62 @@ export function DesktopPhraseScanner({
                                 <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] break-words">
                                   {sense}
                                 </p>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+
+                      {/* Verbinator */}
+                      {scoped.inVerb && scoped.verb && scoped.verb.length > 0 && (
+                        <div className="grid grid-cols-[minmax(190px,240px)_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_minmax(0,1fr)] gap-x-6 items-start pt-4 border-t border-stone-200/70 dark:border-stone-800/70 first:pt-0 first:border-t-0">
+                          <div className="text-xs font-medium text-[#5B3E6B] dark:text-[#C9A7DB] pt-0.5 space-y-1">
+                            <div>
+                              Verbinator{' '}
+                              <span className="text-[#6E655D] dark:text-[#A8A095] font-normal tabular-nums">
+                                ({scoped.verb.length})
+                              </span>
+                            </div>
+                            {scoped.verbInfo?.[0] && (
+                              <div className="text-[11px] font-normal text-[#6E655D] dark:text-[#A8A095] space-y-0.5">
+                                {scoped.verbInfo[0].transitivity && (
+                                  <div className="capitalize italic text-[#5B3E6B] dark:text-[#C9A7DB]">
+                                    {scoped.verbInfo[0].transitivity === 'both'
+                                      ? 'trans. / intrans.'
+                                      : scoped.verbInfo[0].transitivity}
+                                    {scoped.verbInfo[0].volition
+                                      ? ` · ${
+                                          scoped.verbInfo[0].volition === 'both'
+                                            ? 'vol. / invol.'
+                                            : scoped.verbInfo[0].volition
+                                        }`
+                                      : ''}
+                                  </div>
+                                )}
+                                {scoped.verbInfo[0].syntaxFrames.length > 0 && (
+                                  <div className="font-mono-ref text-[11px]">
+                                    {scoped.verbInfo[0].syntaxFrames.map((f) => `[${f}]`).join(' ')}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          <ol className="space-y-2.5 min-w-0">
+                            {scoped.verb.map((sense, sIdx) => (
+                              <li key={sIdx} className="flex items-start gap-2.5">
+                                {scoped.verb!.length > 1 && (
+                                  <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-1 shrink-0 w-4">
+                                    {sIdx + 1}.
+                                  </span>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <RichDefinition
+                                    text={sense}
+                                    crossRefs={scoped.crossRefs}
+                                    scriptDisplay={scriptDisplay}
+                                    onSelectTerm={onOpenInDictionary}
+                                  />
+                                </div>
                               </li>
                             ))}
                           </ol>

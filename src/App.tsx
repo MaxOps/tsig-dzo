@@ -13,6 +13,7 @@ import type {
   SearchResponse,
 } from './types';
 import {formatCompactSource, stripMarkupForExport} from './lib/textParser';
+import {formatVerbinatorPreview} from './lib/verbinator';
 import {
   loadBookmarks,
   loadRecentTerms,
@@ -128,6 +129,7 @@ export default function App() {
       (dictFilter === 'iw' && entry.inIw) ||
       (dictFilter === '84000' && entry.in84000) ||
       (dictFilter === 'tcm' && entry.inTcm) ||
+      (dictFilter === 'verb' && Boolean(entry.inVerb) && (entry.verb?.length ?? 0) > 0) ||
       (dictFilter === 'dm' && Boolean(entry.inDm) && (entry.dm?.length ?? 0) > 0);
 
     if (!hasSource) {
@@ -139,12 +141,14 @@ export default function App() {
       inIw: boolean;
       in84000: boolean;
       inTcm: boolean;
+      inVerb?: boolean;
       inDm?: boolean;
     }) =>
       (dictFilter === 'ry' && item.inRy) ||
       (dictFilter === 'iw' && item.inIw) ||
       (dictFilter === '84000' && item.in84000) ||
       (dictFilter === 'tcm' && item.inTcm) ||
+      (dictFilter === 'verb' && Boolean(item.inVerb)) ||
       (dictFilter === 'dm' && Boolean(item.inDm));
 
     const onlyFlags = {
@@ -152,6 +156,7 @@ export default function App() {
       inIw: dictFilter === 'iw',
       in84000: dictFilter === '84000',
       inTcm: dictFilter === 'tcm',
+      inVerb: dictFilter === 'verb',
       inDm: dictFilter === 'dm',
     };
 
@@ -166,6 +171,8 @@ export default function App() {
         e84Sanskrit: dictFilter === '84000' ? entry.e84Sanskrit : [],
         e84Synonyms: dictFilter === '84000' ? entry.e84Synonyms : [],
         tcm: dictFilter === 'tcm' ? entry.tcm : [],
+        verb: dictFilter === 'verb' ? entry.verb : [],
+        verbInfo: dictFilter === 'verb' ? entry.verbInfo : [],
         dm: dictFilter === 'dm' ? entry.dm : [],
         componentTerms: entry.componentTerms.filter(matchesFilter),
         relatedCompounds: entry.relatedCompounds.filter(matchesFilter),
@@ -413,6 +420,7 @@ export default function App() {
         inIw: item.inIw,
         in84000: item.in84000,
         inTcm: item.inTcm,
+        inVerb: item.inVerb,
         inDm: item.inDm,
         ryPreview: item.ry[0] ? stripMarkupForExport(item.ry[0]).slice(0, 260) : '',
         iwPreview: item.iw[0] ? stripMarkupForExport(item.iw[0]).slice(0, 260) : '',
@@ -420,6 +428,7 @@ export default function App() {
           ? stripMarkupForExport(item.e84Entries[0].text).slice(0, 260)
           : '',
         tcmPreview: item.tcm[0] ? item.tcm[0].slice(0, 260) : '',
+        verbPreview: item.verb?.[0] ? formatVerbinatorPreview(item.verb[0]).slice(0, 260) : '',
         dmPreview: item.dm?.[0] ? item.dm[0].slice(0, 260) : '',
         note: '',
         savedAt: new Date().toISOString(),
@@ -672,6 +681,13 @@ export default function App() {
                       </span>{' '}
                       Tshig Mdzod Chen Mo
                     </span>
+                  ) : dictFilter === 'verb' ? (
+                    <span>
+                      <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                        {(meta.verbEntries ?? 0).toLocaleString()}
+                      </span>{' '}
+                      Verbinator
+                    </span>
                   ) : dictFilter === 'dm' ? (
                     <span>
                       <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
@@ -715,6 +731,17 @@ export default function App() {
                         </span>{' '}
                         Tshig Mdzod Chen Mo
                       </span>
+                      {(meta.verbHeadwords ?? 0) > 0 && (
+                        <>
+                          <span aria-hidden="true" className="mx-2">·</span>
+                          <span>
+                            <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
+                              {(meta.verbHeadwords ?? 0).toLocaleString()}
+                            </span>{' '}
+                            Verbinator
+                          </span>
+                        </>
+                      )}
                       <span aria-hidden="true" className="mx-2">·</span>
                       <span>
                         <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
@@ -858,7 +885,8 @@ export default function App() {
                                     hit.inIw,
                                     hit.in84000,
                                     hit.inTcm,
-                                    hit.inDm
+                                    hit.inDm,
+                                    hit.inVerb
                                   )}
                                 </span>
                               </div>

@@ -71,6 +71,16 @@ export const DICT_SOURCE_OPTIONS: ReadonlyArray<{
     dotClass: 'bg-[#7C4A03] dark:bg-[#E5B567]',
   },
   {
+    id: 'verb',
+    shortLabel: 'VN',
+    label: 'Verbinator',
+    pillClass:
+      'bg-[#5B3E6B]/10 text-[#5B3E6B] border-[#5B3E6B]/40 hover:bg-[#5B3E6B]/15 hover:border-[#5B3E6B]/55 dark:bg-[#C9A7DB]/15 dark:text-[#C9A7DB] dark:border-[#C9A7DB]/45 dark:hover:bg-[#C9A7DB]/22 dark:hover:border-[#C9A7DB]/60 focus-visible:outline-[#5B3E6B] dark:focus-visible:outline-[#C9A7DB]',
+    menuSelectedClass: 'bg-[#5B3E6B]/8 text-[#5B3E6B] dark:bg-[#C9A7DB]/14 dark:text-[#C9A7DB]',
+    textClass: 'text-[#5B3E6B] dark:text-[#C9A7DB]',
+    dotClass: 'bg-[#5B3E6B] dark:bg-[#C9A7DB]',
+  },
+  {
     id: 'dm',
     shortLabel: 'DM',
     label: 'Dharmamitra',

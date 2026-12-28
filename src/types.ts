@@ -1,7 +1,30 @@
-export type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'dm' | 'shared';
+export type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm' | 'shared';
 export type SearchMode = 'auto' | 'wylie' | 'english';
 export type ActiveView = 'dictionary' | 'reader' | 'browse' | 'saved' | 'sources';
 export type ScriptDisplay = 'both' | 'tibetan' | 'wylie';
+
+export interface VerbInfo {
+  present: string[];
+  past: string[];
+  future: string[];
+  imperative: string[];
+  transitivity?: 'transitive' | 'intransitive' | 'both';
+  volition?: 'voluntary' | 'involuntary' | 'both';
+  syntaxFrames: string[];
+  meaning?: string;
+  isAuxiliary?: boolean;
+  crossRefLemma?: string;
+  crossRefTense?: string;
+}
+
+export interface SegmentVerbInfo {
+  lemma: string;
+  tenses: string[];
+  transitivity?: 'transitive' | 'intransitive' | 'both';
+  volition?: 'voluntary' | 'involuntary' | 'both';
+  syntaxFrames: string[];
+  isInflectedStem?: boolean;
+}
 
 export interface SearchHit {
   wylie: string;
@@ -10,15 +33,17 @@ export interface SearchHit {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb?: boolean;
   inDm?: boolean;
   inAll: boolean;
   ryCount: number;
   iwCount: number;
   e84Count: number;
   tcmCount: number;
+  verbCount?: number;
   dmCount?: number;
   preview: string;
-  previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+  previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
   matchType: 'exact' | 'prefix' | 'substring' | 'definition';
 }
 
@@ -44,6 +69,7 @@ export interface ComponentTerm {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb?: boolean;
   inDm?: boolean;
   preview: string;
 }
@@ -67,6 +93,7 @@ export interface EntryDetail {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb?: boolean;
   inDm?: boolean;
   inAll: boolean;
   ry: string[];
@@ -75,6 +102,8 @@ export interface EntryDetail {
   e84Sanskrit: string[];
   e84Synonyms: E84SynonymLink[];
   tcm: string[];
+  verb?: string[];
+  verbInfo?: VerbInfo[];
   dm?: string[];
   dmCreatedAt?: string;
   syllableCount: number;
@@ -96,6 +125,8 @@ export interface LexiconMeta {
   e84Headwords: number;
   tcmEntries: number;
   tcmHeadwords: number;
+  verbEntries?: number;
+  verbHeadwords?: number;
   dmHeadwords?: number;
   sharedHeadwords: number;
   letterCounts: Record<string, number>;
@@ -155,12 +186,14 @@ export interface AnalysisSegment {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb?: boolean;
   inDm?: boolean;
   inAll: boolean;
   ryPreview: string;
   iwPreview: string;
   e84Preview: string;
   tcmPreview: string;
+  verbPreview?: string;
   dmPreview?: string;
   surfaceText?: string;
   fusedSuffix?: string;
@@ -170,6 +203,7 @@ export interface AnalysisSegment {
   sanskrit?: string;
   morphology?: MorphologyTag;
   syntax?: SyntaxHint;
+  verbInfo?: SegmentVerbInfo;
 }
 
 export interface AnalyzeResponse {
@@ -188,11 +222,13 @@ export interface SavedBookmark {
   inIw: boolean;
   in84000?: boolean;
   inTcm?: boolean;
+  inVerb?: boolean;
   inDm?: boolean;
   ryPreview: string;
   iwPreview: string;
   e84Preview?: string;
   tcmPreview?: string;
+  verbPreview?: string;
   dmPreview?: string;
   note: string;
   savedAt: string;

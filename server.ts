@@ -12,7 +12,16 @@ import {
   segmentClauseDP,
   type DpMatchInfo,
 } from './src/lib/tibetanAnalysis.ts';
-import type {MorphologyTag, SyntaxHint} from './src/types.ts';
+import {
+  formatVerbinatorPreview,
+  parseVerbinatorEntry,
+} from './src/lib/verbinator.ts';
+import type {
+  MorphologyTag,
+  SegmentVerbInfo,
+  SyntaxHint,
+  VerbInfo,
+} from './src/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,6 +34,7 @@ const E84_DEFS_FILE = path.join(DATA_DIR, '44-84000Definitions');
 const E84_SYN_FILE = path.join(DATA_DIR, '45-84000Synonyms');
 const E84_SKT_FILE = path.join(DATA_DIR, '46-84000Skt');
 const TCM_FILE = path.join(DATA_DIR, '25-tshig-mdzod-chen-mo-Tib');
+const VERB_FILE = path.join(DATA_DIR, '26-Verbinator');
 const CUSTOM_DM_FILE = path.join(DATA_DIR, 'custom-dharmamitra.json');
 const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
 
@@ -38,9 +48,10 @@ const E84_DEFS_SOURCE_URL = `${GITHUB_RAW_BASE}/44-84000Definitions`;
 const E84_SYN_SOURCE_URL = `${GITHUB_RAW_BASE}/45-84000Synonyms`;
 const E84_SKT_SOURCE_URL = `${GITHUB_RAW_BASE}/46-84000Skt`;
 const TCM_SOURCE_URL = `${GITHUB_RAW_BASE}/25-tshig-mdzod-chen-mo-Tib`;
+const VERB_SOURCE_URL = `${GITHUB_RAW_BASE}/26-Verbinator`;
 
-type DictKey = 'ry' | 'iw' | 'e84Dict' | 'e84Defs' | 'e84Syn' | 'e84Skt' | 'tcm';
-type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'dm' | 'shared';
+type DictKey = 'ry' | 'iw' | 'e84Dict' | 'e84Defs' | 'e84Syn' | 'e84Skt' | 'tcm' | 'verb';
+type DictFilter = 'all' | 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm' | 'shared';
 type SearchMode = 'auto' | 'wylie' | 'english';
 
 interface CustomDmEntry {
@@ -64,13 +75,16 @@ interface LexiconRecord {
   e84Syn: string[];
   e84Skt: string[];
   tcm: string[];
+  verb: string[];
   ryLower: string;
   iwLower: string;
   e84Lower: string;
+  verbLower: string;
   inRy: boolean;
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb: boolean;
   inAll: boolean;
   syllableCount: number;
 }
@@ -82,15 +96,17 @@ interface SearchHit {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb?: boolean;
   inDm?: boolean;
   inAll: boolean;
   ryCount: number;
   iwCount: number;
   e84Count: number;
   tcmCount: number;
+  verbCount?: number;
   dmCount?: number;
   preview: string;
-  previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+  previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
   matchType: 'exact' | 'prefix' | 'substring' | 'definition';
 }
 
@@ -104,12 +120,14 @@ interface AnalysisSegment {
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb?: boolean;
   inDm?: boolean;
   inAll: boolean;
   ryPreview: string;
   iwPreview: string;
   e84Preview: string;
   tcmPreview: string;
+  verbPreview?: string;
   dmPreview?: string;
   surfaceText?: string;
   fusedSuffix?: string;
@@ -119,6 +137,7 @@ interface AnalysisSegment {
   sanskrit?: string;
   morphology?: MorphologyTag;
   syntax?: SyntaxHint;
+  verbInfo?: SegmentVerbInfo;
 }
 
 const ewts = new EwtsConverter();
@@ -318,6 +337,7 @@ function matchesDictFilter(rec: LexiconRecord, dict: DictFilter): boolean {
   if (dict === 'iw') return rec.inIw;
   if (dict === '84000') return rec.in84000;
   if (dict === 'tcm') return rec.inTcm;
+  if (dict === 'verb') return rec.inVerb;
   if (dict === 'shared') return rec.inAll;
   return true;
 }
@@ -420,7 +440,13 @@ function getLetterBucket(wylieLower: string): string {
 }
 
 function sourcePresenceCount(rec: LexiconRecord): number {
-  return Number(rec.inRy) + Number(rec.inIw) + Number(rec.in84000) + Number(rec.inTcm);
+  return (
+    Number(rec.inRy) +
+    Number(rec.inIw) +
+    Number(rec.in84000) +
+    Number(rec.inTcm) +
+    Number(rec.inVerb)
+  );
 }
 
 function get84000PrimaryEntries(rec: LexiconRecord): string[] {
@@ -429,10 +455,10 @@ function get84000PrimaryEntries(rec: LexiconRecord): string[] {
 
 function getAnyPreview(
   rec: LexiconRecord,
-  preferred: 'ry' | 'iw' | '84000' | 'tcm' | 'all' = 'all'
+  preferred: 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'all' = 'all'
 ): {
   text: string;
-  source: 'ry' | 'iw' | '84000' | 'tcm';
+  source: 'ry' | 'iw' | '84000' | 'tcm' | 'verb';
 } {
   if (preferred === 'ry' && rec.inRy) {
     return {text: rec.ry[0] ?? '', source: 'ry'};
@@ -447,13 +473,17 @@ function getAnyPreview(
   if (preferred === 'tcm' && rec.inTcm) {
     return {text: rec.tcm[0] ?? '', source: 'tcm'};
   }
+  if (preferred === 'verb' && rec.inVerb) {
+    return {text: formatVerbinatorPreview(rec.verb[0] ?? ''), source: 'verb'};
+  }
   if (rec.inRy) return {text: rec.ry[0] ?? '', source: 'ry'};
   if (rec.inIw) return {text: rec.iw[0] ?? '', source: 'iw'};
   if (rec.in84000) {
     const src = rec.e84Dict[0] ?? rec.e84Defs[0] ?? rec.e84Skt[0] ?? rec.e84Syn[0] ?? '';
     return {text: src, source: '84000'};
   }
-  return {text: rec.tcm[0] ?? '', source: 'tcm'};
+  if (rec.inTcm) return {text: rec.tcm[0] ?? '', source: 'tcm'};
+  return {text: formatVerbinatorPreview(rec.verb[0] ?? ''), source: 'verb'};
 }
 
 async function ensureDictionaryFile(filePath: string, url: string, label: string): Promise<void> {
@@ -479,14 +509,18 @@ interface LexiconStore {
   e84SynRawCount: number;
   e84SktRawCount: number;
   tcmRawCount: number;
+  verbRawCount: number;
   ryHeadwordCount: number;
   iwHeadwordCount: number;
   e84HeadwordCount: number;
   tcmHeadwordCount: number;
+  verbHeadwordCount: number;
   sharedHeadwordCount: number;
   totalHeadwords: number;
   byKey: Map<string, LexiconRecord>;
   byLower: Map<string, string[]>;
+  verbInfoByKey: Map<string, VerbInfo[]>;
+  verbStemIndex: Map<string, SegmentVerbInfo>;
   allRecords: LexiconRecord[];
   sortedLowerKeys: string[];
   sortedKeyToRecord: LexiconRecord[];
@@ -504,14 +538,18 @@ const store: LexiconStore = {
   e84SynRawCount: 0,
   e84SktRawCount: 0,
   tcmRawCount: 0,
+  verbRawCount: 0,
   ryHeadwordCount: 0,
   iwHeadwordCount: 0,
   e84HeadwordCount: 0,
   tcmHeadwordCount: 0,
+  verbHeadwordCount: 0,
   sharedHeadwordCount: 0,
   totalHeadwords: 0,
   byKey: new Map(),
   byLower: new Map(),
+  verbInfoByKey: new Map(),
+  verbStemIndex: new Map(),
   allRecords: [],
   sortedLowerKeys: [],
   sortedKeyToRecord: [],
@@ -519,6 +557,48 @@ const store: LexiconStore = {
   letterBuckets: new Map(),
   letterCounts: {},
 };
+
+function registerVerbStem(
+  stemRaw: string,
+  tense: string,
+  lemma: string,
+  info: VerbInfo,
+  isInflectedStem: boolean
+): void {
+  const stemLower = cleanWylieKey(stemRaw).toLowerCase();
+  if (!stemLower || stemLower === '-') return;
+  const existing = store.verbStemIndex.get(stemLower);
+  if (!existing) {
+    store.verbStemIndex.set(stemLower, {
+      lemma,
+      tenses: tense ? [tense] : [],
+      ...(info.transitivity ? {transitivity: info.transitivity} : {}),
+      ...(info.volition ? {volition: info.volition} : {}),
+      syntaxFrames: [...info.syntaxFrames],
+      ...(isInflectedStem ? {isInflectedStem: true} : {}),
+    });
+    return;
+  }
+  if (tense && !existing.tenses.includes(tense)) {
+    existing.tenses.push(tense);
+  }
+  if (!existing.transitivity && info.transitivity) {
+    existing.transitivity = info.transitivity;
+  }
+  if (!existing.volition && info.volition) {
+    existing.volition = info.volition;
+  }
+  for (const frame of info.syntaxFrames) {
+    if (!existing.syntaxFrames.includes(frame)) {
+      existing.syntaxFrames.push(frame);
+    }
+  }
+  // Prefer lemma match over inflected stem match if the same form is both
+  if (!isInflectedStem) {
+    existing.isInflectedStem = false;
+    existing.lemma = lemma;
+  }
+}
 
 function ingestFile(filePath: string, dict: DictKey): number {
   const content = fs.readFileSync(filePath, 'utf8');
@@ -549,13 +629,16 @@ function ingestFile(filePath: string, dict: DictKey): number {
         e84Syn: [],
         e84Skt: [],
         tcm: [],
+        verb: [],
         ryLower: '',
         iwLower: '',
         e84Lower: '',
+        verbLower: '',
         inRy: false,
         inIw: false,
         in84000: false,
         inTcm: false,
+        inVerb: false,
         inAll: false,
         syllableCount: wylie.split(' ').length,
       };
@@ -575,6 +658,7 @@ function ingestFile(filePath: string, dict: DictKey): number {
     if (dict === 'ry') rec.inRy = true;
     else if (dict === 'iw') rec.inIw = true;
     else if (dict === 'tcm') rec.inTcm = true;
+    else if (dict === 'verb') rec.inVerb = true;
     else rec.in84000 = true;
   }
 
@@ -591,6 +675,7 @@ async function loadLexicon(): Promise<void> {
     ensureDictionaryFile(E84_SYN_FILE, E84_SYN_SOURCE_URL, '84000 Synonyms'),
     ensureDictionaryFile(E84_SKT_FILE, E84_SKT_SOURCE_URL, '84000 Sanskrit'),
     ensureDictionaryFile(TCM_FILE, TCM_SOURCE_URL, 'Tshig Mdzod Chen Mo'),
+    ensureDictionaryFile(VERB_FILE, VERB_SOURCE_URL, 'Verbinator'),
   ]);
 
   store.ryRawCount = ingestFile(RY_FILE, 'ry');
@@ -600,12 +685,14 @@ async function loadLexicon(): Promise<void> {
   store.e84SynRawCount = ingestFile(E84_SYN_FILE, 'e84Syn');
   store.e84SktRawCount = ingestFile(E84_SKT_FILE, 'e84Skt');
   store.tcmRawCount = ingestFile(TCM_FILE, 'tcm');
+  store.verbRawCount = ingestFile(VERB_FILE, 'verb');
 
   const records = Array.from(store.byKey.values());
   let ryHeadwords = 0;
   let iwHeadwords = 0;
   let e84Headwords = 0;
   let tcmHeadwords = 0;
+  let verbHeadwords = 0;
   let sharedHeadwords = 0;
 
   for (const rec of records) {
@@ -624,6 +711,47 @@ async function loadLexicon(): Promise<void> {
     }
     if (rec.inTcm) {
       tcmHeadwords++;
+    }
+    if (rec.inVerb) {
+      verbHeadwords++;
+      const parsedList = rec.verb.map(parseVerbinatorEntry);
+      store.verbInfoByKey.set(rec.wylie, parsedList);
+      rec.verbLower = parsedList
+        .map((v) => v.meaning ?? '')
+        .filter(Boolean)
+        .join('\n')
+        .toLowerCase();
+
+      for (const info of parsedList) {
+        if (info.crossRefLemma) {
+          registerVerbStem(
+            rec.wylie,
+            info.crossRefTense ?? '',
+            info.crossRefLemma,
+            info,
+            true
+          );
+          continue;
+        }
+        const lemmaLower = rec.wylieLower;
+        let lemmaHasStem = false;
+        const tenseLists: Array<[string, string[]]> = [
+          ['present', info.present],
+          ['past', info.past],
+          ['future', info.future],
+          ['imperative', info.imperative],
+        ];
+        for (const [tense, stems] of tenseLists) {
+          for (const stem of stems) {
+            const isSelf = cleanWylieKey(stem).toLowerCase() === lemmaLower;
+            if (isSelf) lemmaHasStem = true;
+            registerVerbStem(stem, tense, rec.wylie, info, !isSelf);
+          }
+        }
+        if (!lemmaHasStem) {
+          registerVerbStem(rec.wylie, '', rec.wylie, info, false);
+        }
+      }
     }
     if (rec.inAll) {
       sharedHeadwords++;
@@ -652,6 +780,7 @@ async function loadLexicon(): Promise<void> {
   store.iwHeadwordCount = iwHeadwords;
   store.e84HeadwordCount = e84Headwords;
   store.tcmHeadwordCount = tcmHeadwords;
+  store.verbHeadwordCount = verbHeadwords;
   store.sharedHeadwordCount = sharedHeadwords;
   store.totalHeadwords = records.length;
 
@@ -705,7 +834,9 @@ function toSearchHit(
   matchType: SearchHit['matchType']
 ): SearchHit {
   const pref =
-    dict === 'ry' || dict === 'iw' || dict === '84000' || dict === 'tcm' ? dict : 'all';
+    dict === 'ry' || dict === 'iw' || dict === '84000' || dict === 'tcm' || dict === 'verb'
+      ? dict
+      : 'all';
   const {text, source} = getAnyPreview(rec, pref);
   return {
     wylie: rec.wylie,
@@ -714,11 +845,13 @@ function toSearchHit(
     inIw: rec.inIw,
     in84000: rec.in84000,
     inTcm: rec.inTcm,
+    inVerb: rec.inVerb,
     inAll: rec.inAll,
     ryCount: rec.ry.length,
     iwCount: rec.iw.length,
     e84Count: get84000PrimaryEntries(rec).length,
     tcmCount: rec.tcm.length,
+    verbCount: rec.verb.length,
     preview: truncatePreview(text, 135, source === 'tcm'),
     previewSource: source,
     matchType,
@@ -847,17 +980,19 @@ function searchEnglish(
     const rec = store.allRecords[i];
     if (!matchesDictFilter(rec, dict)) continue;
 
-    const ryText = dict === 'iw' || dict === '84000' ? '' : rec.ryLower;
-    const iwText = dict === 'ry' || dict === '84000' ? '' : rec.iwLower;
-    const e84Text = dict === 'ry' || dict === 'iw' ? '' : rec.e84Lower;
+    const ryText = dict === 'iw' || dict === '84000' || dict === 'verb' ? '' : rec.ryLower;
+    const iwText = dict === 'ry' || dict === '84000' || dict === 'verb' ? '' : rec.iwLower;
+    const e84Text = dict === 'ry' || dict === 'iw' || dict === 'verb' ? '' : rec.e84Lower;
+    const verbText = dict === 'ry' || dict === 'iw' || dict === '84000' ? '' : rec.verbLower;
 
     const inRy = ryText.includes(queryLower);
     const inIw = iwText.includes(queryLower);
     const inE84 = e84Text.includes(queryLower);
-    if (!inRy && !inIw && !inE84) continue;
+    const inVerb = verbText.includes(queryLower);
+    if (!inRy && !inIw && !inE84 && !inVerb) continue;
 
     let score = 0;
-    const matchedSources = Number(inRy) + Number(inIw) + Number(inE84);
+    const matchedSources = Number(inRy) + Number(inIw) + Number(inE84) + Number(inVerb);
     score += matchedSources * 22;
     score += sourcePresenceCount(rec) * 8;
 
@@ -865,7 +1000,9 @@ function searchEnglish(
       ? ryText
       : inIw
       ? iwText
-      : e84Text.replace(/^<(person|place|term|text)>\s*/i, '');
+      : inE84
+      ? e84Text.replace(/^<(person|place|term|text)>\s*/i, '')
+      : verbText;
     const firstSense = target.split(/[;\n,()]/)[0]?.trim() ?? '';
     const firstToken = firstSense.split(/[\s/]+/)[0]?.trim() ?? '';
 
@@ -886,7 +1023,8 @@ function searchEnglish(
     const shortestDef = Math.min(
       inRy ? rec.ry[0]?.length ?? 999 : 999,
       inIw ? rec.iw[0]?.length ?? 999 : 999,
-      inE84 ? rec.e84Dict[0]?.length ?? rec.e84Defs[0]?.length ?? 999 : 999
+      inE84 ? rec.e84Dict[0]?.length ?? rec.e84Defs[0]?.length ?? 999 : 999,
+      inVerb ? verbText.length : 999
     );
     score += Math.max(0, 30 - Math.floor(shortestDef / 15));
     score -= Math.min(20, rec.syllableCount * 2);
@@ -960,6 +1098,7 @@ function getComponentTerms(wylie: string): Array<{
   inIw: boolean;
   in84000: boolean;
   inTcm: boolean;
+  inVerb: boolean;
   preview: string;
 }> {
   const syllables = wylie.split(' ').filter(Boolean);
@@ -972,6 +1111,7 @@ function getComponentTerms(wylie: string): Array<{
     inIw: boolean;
     in84000: boolean;
     inTcm: boolean;
+    inVerb: boolean;
     preview: string;
   }> = [];
 
@@ -990,6 +1130,7 @@ function getComponentTerms(wylie: string): Array<{
           inIw: rec.inIw,
           in84000: rec.in84000,
           inTcm: rec.inTcm,
+          inVerb: rec.inVerb,
           preview: truncatePreview(text, 85, source === 'tcm'),
         });
       }
@@ -999,7 +1140,7 @@ function getComponentTerms(wylie: string): Array<{
   return components;
 }
 
-type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
 
 function parseActiveDicts(raw: string): Set<LexiconSource> {
   const result = new Set<LexiconSource>();
@@ -1010,6 +1151,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
       trimmed === 'iw' ||
       trimmed === '84000' ||
       trimmed === 'tcm' ||
+      trimmed === 'verb' ||
       trimmed === 'dm'
     ) {
       result.add(trimmed);
@@ -1020,6 +1162,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
     result.add('iw');
     result.add('84000');
     result.add('tcm');
+    result.add('verb');
     result.add('dm');
   }
   return result;
@@ -1030,13 +1173,14 @@ function recordInSources(rec: LexiconRecord, sources: Set<LexiconSource>): boole
     (sources.has('ry') && rec.inRy) ||
     (sources.has('iw') && rec.inIw) ||
     (sources.has('84000') && rec.in84000) ||
-    (sources.has('tcm') && rec.inTcm)
+    (sources.has('tcm') && rec.inTcm) ||
+    (sources.has('verb') && rec.inVerb)
   );
 }
 
 function analyzePhrase(
   inputText: string,
-  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm', 'dm'])
+  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm', 'verb', 'dm'])
 ): {
   original: string;
   normalizedWylie: string;
@@ -1084,11 +1228,16 @@ function analyzePhrase(
     const showIw = sources.has('iw') && matchedRec.inIw;
     const show84 = sources.has('84000') && matchedRec.in84000;
     const showTcm = sources.has('tcm') && matchedRec.inTcm;
+    const showVerb = sources.has('verb') && matchedRec.inVerb;
     const e84Primary = matchedRec.e84Dict[0] ?? matchedRec.e84Defs[0] ?? matchedRec.e84Skt[0] ?? '';
     const e84Meta = show84 ? get84000Meta(matchedRec) : {hasAny: false};
     const morph =
       opts?.morphology ??
       (matchedRec.syllableCount === 1 ? getStandaloneMorphology(matchedRec.wylie) : undefined);
+    const stemVerbInfo =
+      matchedRec.syllableCount === 1
+        ? store.verbStemIndex.get(matchedRec.wylieLower)
+        : undefined;
 
     return {
       text: surfaceText,
@@ -1100,12 +1249,17 @@ function analyzePhrase(
       inIw: showIw,
       in84000: show84,
       inTcm: showTcm,
+      inVerb: showVerb,
       inDm: false,
       inAll: matchedRec.inAll,
       ryPreview: showRy && matchedRec.ry[0] ? truncatePreview(matchedRec.ry[0], 95) : '',
       iwPreview: showIw && matchedRec.iw[0] ? truncatePreview(matchedRec.iw[0], 95) : '',
       e84Preview: show84 && e84Primary ? truncatePreview(e84Primary, 95) : '',
       tcmPreview: showTcm && matchedRec.tcm[0] ? truncatePreview(matchedRec.tcm[0], 95, true) : '',
+      verbPreview:
+        showVerb && matchedRec.verb[0]
+          ? truncatePreview(formatVerbinatorPreview(matchedRec.verb[0]), 95)
+          : '',
       dmPreview: '',
       ...(opts?.fusedSuffix ? {surfaceText, fusedSuffix: opts.fusedSuffix} : {}),
       ...(matchedRec.syllableCount >= 2 ? {isCompound: true} : {}),
@@ -1113,6 +1267,7 @@ function analyzePhrase(
       ...(e84Meta.category ? {domainCategory: e84Meta.category} : {}),
       ...(e84Meta.sanskrit ? {sanskrit: e84Meta.sanskrit} : {}),
       ...(morph ? {morphology: morph} : {}),
+      ...(stemVerbInfo ? {verbInfo: stemVerbInfo} : {}),
     };
   };
 
@@ -1701,6 +1856,8 @@ async function startServer() {
       e84Headwords: store.e84HeadwordCount,
       tcmEntries: store.tcmRawCount,
       tcmHeadwords: store.tcmHeadwordCount,
+      verbEntries: store.verbRawCount,
+      verbHeadwords: store.verbHeadwordCount,
       dmHeadwords: customDmEntries.size,
       sharedHeadwords: store.sharedHeadwordCount,
       letterCounts: store.letterCounts,
@@ -1949,6 +2106,7 @@ async function startServer() {
       ...rec.iw,
       ...e84Entries.map((e) => e.text),
       e84SynonymsRaw,
+      ...rec.verb,
     ]);
     const crossRefs: Record<
       string,
@@ -1973,10 +2131,13 @@ async function startServer() {
       inIw: rec.inIw,
       in84000: rec.in84000,
       inTcm: rec.inTcm,
+      inVerb: rec.inVerb,
       inAll: rec.inAll,
       ry: rec.ry,
       iw: rec.iw,
       tcm: rec.tcm.map(convertTcmToTibetan),
+      verb: rec.verb,
+      verbInfo: store.verbInfoByKey.get(rec.wylie) ?? [],
       e84Entries,
       e84Sanskrit,
       e84Synonyms: e84SynonymKeys.map((k) => {

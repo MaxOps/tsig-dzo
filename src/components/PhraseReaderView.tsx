@@ -25,7 +25,7 @@ import {loadRecentPhrases, saveRecentPhrases} from '../lib/storage';
 import {EntryCanvas} from './EntryCanvas';
 import {DesktopPhraseScanner} from './DesktopPhraseScanner';
 
-type LexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+type LexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
 
 const ALL_LEXICONS: ReadonlyArray<{
   id: LexiconId;
@@ -55,6 +55,12 @@ const ALL_LEXICONS: ReadonlyArray<{
     label: 'Tshig Mdzod Chen Mo',
     activeClass:
       'bg-[#7C4A03]/10 text-[#7C4A03] border-[#7C4A03]/40 dark:bg-[#E5B567]/15 dark:text-[#E5B567] dark:border-[#E5B567]/45',
+  },
+  {
+    id: 'verb',
+    label: 'Verbinator',
+    activeClass:
+      'bg-[#5B3E6B]/10 text-[#5B3E6B] border-[#5B3E6B]/40 dark:bg-[#C9A7DB]/15 dark:text-[#C9A7DB] dark:border-[#C9A7DB]/45',
   },
   {
     id: 'dm',
@@ -199,7 +205,8 @@ function renderInlineMarkdown(
           !matchedSeg.inRy &&
           !matchedSeg.inIw &&
           !matchedSeg.in84000 &&
-          !matchedSeg.inTcm;
+          !matchedSeg.inTcm &&
+          !matchedSeg.inVerb;
         nodes.push(
           <button
             key={`${keyPrefix}-i-${partIdx++}`}
@@ -352,6 +359,7 @@ export function PhraseReaderView({
     'iw',
     '84000',
     'tcm',
+    'verb',
     'dm',
   ]);
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
@@ -698,7 +706,7 @@ export function PhraseReaderView({
   };
 
   const handleSelectAll = () => {
-    const next: LexiconId[] = ['ry', 'iw', '84000', 'tcm', 'dm'];
+    const next: LexiconId[] = ['ry', 'iw', '84000', 'tcm', 'verb', 'dm'];
     setSelectedDicts(next);
     if (analysis && input.trim()) {
       void runAnalysis(input, next, {preserveExplain: true});
@@ -871,6 +879,7 @@ export function PhraseReaderView({
     const inIw = active.has('iw') && entry.inIw;
     const in84000 = active.has('84000') && entry.in84000;
     const inTcm = active.has('tcm') && entry.inTcm;
+    const inVerb = active.has('verb') && Boolean(entry.inVerb);
     const inDm = active.has('dm') && Boolean(entry.inDm);
     return {
       ...entry,
@@ -878,10 +887,13 @@ export function PhraseReaderView({
       inIw,
       in84000,
       inTcm,
+      inVerb,
       inDm,
       ry: inRy ? entry.ry : [],
       iw: inIw ? entry.iw : [],
       tcm: inTcm ? entry.tcm : [],
+      verb: inVerb ? entry.verb ?? [] : [],
+      verbInfo: inVerb ? entry.verbInfo ?? [] : [],
       dm: inDm ? entry.dm ?? [] : [],
       e84Entries: in84000 ? entry.e84Entries : [],
       e84Sanskrit: in84000 ? entry.e84Sanskrit : [],
@@ -895,6 +907,7 @@ export function PhraseReaderView({
     !scopedEntry!.inIw &&
     !scopedEntry!.in84000 &&
     !scopedEntry!.inTcm &&
+    !scopedEntry!.inVerb &&
     !scopedEntry!.inDm;
 
   const scopedTotalSenses = scopedEntry
@@ -902,6 +915,7 @@ export function PhraseReaderView({
       scopedEntry.iw.length +
       scopedEntry.e84Entries.length +
       scopedEntry.tcm.length +
+      (scopedEntry.verb?.length ?? 0) +
       (scopedEntry.dm?.length ?? 0)
     : 0;
 
@@ -1407,6 +1421,7 @@ export function PhraseReaderView({
                       analysis.exactMatch.iwPreview ||
                       analysis.exactMatch.e84Preview ||
                       analysis.exactMatch.tcmPreview ||
+                      analysis.exactMatch.verbPreview ||
                       analysis.exactMatch.dmPreview}
                   </div>
                   <div
@@ -1415,7 +1430,8 @@ export function PhraseReaderView({
                       !analysis.exactMatch.inRy &&
                       !analysis.exactMatch.inIw &&
                       !analysis.exactMatch.in84000 &&
-                      !analysis.exactMatch.inTcm
+                      !analysis.exactMatch.inTcm &&
+                      !analysis.exactMatch.inVerb
                         ? 'text-[#2F5D50] dark:text-[#7EB8A6]'
                         : 'text-[#8B261D] dark:text-[#E28376]'
                     }`}
@@ -1425,7 +1441,8 @@ export function PhraseReaderView({
                       analysis.exactMatch.inIw,
                       analysis.exactMatch.in84000,
                       analysis.exactMatch.inTcm,
-                      analysis.exactMatch.inDm
+                      analysis.exactMatch.inDm,
+                      analysis.exactMatch.inVerb
                     )}
                   </div>
                 </button>
@@ -1520,13 +1537,19 @@ export function PhraseReaderView({
                           seg.iwPreview ||
                           seg.e84Preview ||
                           seg.tcmPreview ||
+                          seg.verbPreview ||
                           seg.dmPreview
                         : 'No match in selected scope'}
                     </div>
                     {seg.found && (
                       <div
                         className={`text-[10.5px] mt-1 ${
-                          seg.inDm && !seg.inRy && !seg.inIw && !seg.in84000 && !seg.inTcm
+                          seg.inDm &&
+                          !seg.inRy &&
+                          !seg.inIw &&
+                          !seg.in84000 &&
+                          !seg.inTcm &&
+                          !seg.inVerb
                             ? 'text-[#2F5D50] dark:text-[#7EB8A6]'
                             : 'text-[#8B261D] dark:text-[#E28376]'
                         }`}
@@ -1536,7 +1559,8 @@ export function PhraseReaderView({
                           seg.inIw,
                           seg.in84000,
                           seg.inTcm,
-                          seg.inDm
+                          seg.inDm,
+                          seg.inVerb
                         )}
                       </div>
                     )}
@@ -1597,6 +1621,21 @@ export function PhraseReaderView({
                       <span>Compound</span>
                     </>
                   )}
+                  {selectedSegment.verbInfo && selectedDicts.includes('verb') && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#5B3E6B] dark:text-[#C9A7DB]">
+                        {selectedSegment.verbInfo.isInflectedStem &&
+                        selectedSegment.verbInfo.tenses.length > 0
+                          ? `${selectedSegment.verbInfo.tenses.join('/')} stem of ${selectedSegment.verbInfo.lemma}`
+                          : selectedSegment.verbInfo.transitivity === 'transitive'
+                          ? 'Verb (trans.)'
+                          : selectedSegment.verbInfo.transitivity === 'intransitive'
+                          ? 'Verb (intrans.)'
+                          : 'Verb'}
+                      </span>
+                    </>
+                  )}
                   {selectedSegment.isDomainTerm && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -1616,7 +1655,8 @@ export function PhraseReaderView({
                           scopedEntry.inIw,
                           scopedEntry.in84000,
                           scopedEntry.inTcm,
-                          scopedEntry.inDm
+                          scopedEntry.inDm,
+                          scopedEntry.inVerb
                         )}
                       </span>
                       <span aria-hidden="true">·</span>

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {EwtsConverter} from 'tibetan-ewts-converter';
+import {buildVerbinatorStemIndex, parseVerbinatorEntry, formatVerbinatorPreview} from '../src/lib/verbinator.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +23,7 @@ const SOURCES = {
   e84Syn: {file: path.join(DATA_DIR, '45-84000Synonyms'), url: `${GITHUB_RAW_BASE}/45-84000Synonyms`, label: '84000 Synonyms'},
   e84Skt: {file: path.join(DATA_DIR, '46-84000Skt'), url: `${GITHUB_RAW_BASE}/46-84000Skt`, label: '84000 Sanskrit'},
   tcm: {file: path.join(DATA_DIR, '25-tshig-mdzod-chen-mo-Tib'), url: `${GITHUB_RAW_BASE}/25-tshig-mdzod-chen-mo-Tib`, label: 'Tshig Mdzod Chen Mo'},
+  verb: {file: path.join(DATA_DIR, '26-Verbinator'), url: `${GITHUB_RAW_BASE}/26-Verbinator`, label: 'Verbinator'},
 } as const;
 
 type DictKey = keyof typeof SOURCES;
@@ -60,6 +62,7 @@ interface RecordBuilder {
   e84Syn: string[];
   e84Skt: string[];
   tcm: string[];
+  verb: string[];
 }
 
 function cleanWylieKey(raw: string): string {
@@ -224,6 +227,7 @@ async function main() {
     e84Syn: 0,
     e84Skt: 0,
     tcm: 0,
+    verb: 0,
   };
 
   for (const key of Object.keys(SOURCES) as DictKey[]) {
@@ -252,6 +256,7 @@ async function main() {
           e84Syn: [],
           e84Skt: [],
           tcm: [],
+          verb: [],
         };
         byKey.set(wylie, rec);
       }
@@ -276,7 +281,16 @@ async function main() {
   let iwHeadwords = 0;
   let e84Headwords = 0;
   let tcmHeadwords = 0;
+  let verbHeadwords = 0;
   let sharedHeadwords = 0;
+  const parsedVerbInfoByKey = new Map(
+    records
+      .filter((rec) => rec.verb.length > 0)
+      .map((rec) => [rec.wylie, rec.verb.map(parseVerbinatorEntry)])
+  );
+  const verbStemIndex = buildVerbinatorStemIndex(
+    Array.from(parsedVerbInfoByKey, ([wylie, info]) => ({wylie, info}))
+  );
 
   const MAX_CHUNK_BYTES = 3.5 * 1024 * 1024; // ~3.5 MB per file for safe D1 upload
   const ROWS_PER_INSERT = 10;
@@ -289,7 +303,7 @@ async function main() {
   const flushBatch = () => {
     if (batchValues.length === 0) return;
     const stmt =
-      'INSERT INTO entries (id, wylie, wylie_lower, tibetan, letter, syllable_count, in_ry, in_iw, in_84000, in_tcm, in_all, source_count, preview_ry, preview_iw, preview_84000, preview_tcm, ry_count, iw_count, e84_count, tcm_count, ry_json, iw_json, e84_entries_json, e84_skt_json, e84_syn_json, tcm_json, ry_text, iw_text, e84_text) VALUES\n' +
+      'INSERT INTO entries (id, wylie, wylie_lower, tibetan, letter, syllable_count, in_ry, in_iw, in_84000, in_tcm, in_verb, in_all, source_count, preview_ry, preview_iw, preview_84000, preview_tcm, preview_verb, ry_count, iw_count, e84_count, tcm_count, verb_count, ry_json, iw_json, e84_entries_json, e84_skt_json, e84_syn_json, tcm_json, verb_json, verb_info_json, verb_stem_json, ry_text, iw_text, e84_text, verb_text) VALUES\n' +
       batchValues.join(',\n') +
       ';\n';
     chunkLines.push(stmt);
@@ -319,8 +333,10 @@ async function main() {
     iwCount: number;
     e84Count: number;
     tcmCount: number;
+    inVerb: boolean;
+    verbCount: number;
     preview: string;
-    previewSource: 'ry' | 'iw' | '84000' | 'tcm';
+    previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'verb';
     matchType: 'exact';
   }> = [];
   const featuredSet = new Set(FEATURED_WYLIE_TERMS);
@@ -337,13 +353,16 @@ async function main() {
       rec.e84Skt.length > 0;
     const tcmEntries = rec.tcm.map(convertTcmToTibetan);
     const inTcm = tcmEntries.length > 0;
+    const inVerb = rec.verb.length > 0;
     const inAll = inRy && inIw && in84000 && inTcm;
-    const sourceCount = Number(inRy) + Number(inIw) + Number(in84000) + Number(inTcm);
+    const sourceCount =
+      Number(inRy) + Number(inIw) + Number(in84000) + Number(inTcm) + Number(inVerb);
 
     if (inRy) ryHeadwords++;
     if (inIw) iwHeadwords++;
     if (in84000) e84Headwords++;
     if (inTcm) tcmHeadwords++;
+    if (inVerb) verbHeadwords++;
     if (inAll) sharedHeadwords++;
 
     const letter = getLetterBucket(rec.wylieLower);
@@ -363,19 +382,29 @@ async function main() {
       rec.e84Dict[0] ?? rec.e84Defs[0] ?? rec.e84Skt[0] ?? rec.e84Syn[0] ?? '';
     const preview84000 = in84000 ? truncatePreview(e84PreviewSrc) : '';
     const previewTcm = inTcm ? truncatePreview(tcmEntries[0], 135, true) : '';
+    const previewVerb = inVerb ? truncatePreview(formatVerbinatorPreview(rec.verb[0]), 135) : '';
 
     const ryText = toPlainSearchText(rec.ry);
     const iwText = toPlainSearchText(rec.iw);
     const e84Text = toPlainSearchText([...rec.e84Dict, ...rec.e84Defs, ...e84Skt]);
+    const verbInfo = parsedVerbInfoByKey.get(rec.wylie) ?? [];
+    const verbStemInfo = verbStemIndex.get(rec.wylieLower) ?? null;
+    const verbText = verbInfo
+      .map((info) => info.meaning ?? '')
+      .filter(Boolean)
+      .join('\n')
+      .toLowerCase();
 
     if (featuredSet.has(rec.wylie)) {
-      const previewSource: 'ry' | 'iw' | '84000' | 'tcm' = inRy
+      const previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'verb' = inRy
         ? 'ry'
         : inIw
         ? 'iw'
         : in84000
         ? '84000'
-        : 'tcm';
+        : inTcm
+        ? 'tcm'
+        : 'verb';
       featuredHits.push({
         wylie: rec.wylie,
         tibetan,
@@ -383,11 +412,13 @@ async function main() {
         inIw,
         in84000,
         inTcm,
+        inVerb,
         inAll,
         ryCount: rec.ry.length,
         iwCount: rec.iw.length,
         e84Count: e84Entries.length,
         tcmCount: tcmEntries.length,
+        verbCount: rec.verb.length,
         preview:
           previewSource === 'ry'
             ? previewRy
@@ -395,13 +426,15 @@ async function main() {
             ? previewIw
             : previewSource === '84000'
             ? preview84000
-            : previewTcm,
+            : previewSource === 'tcm'
+            ? previewTcm
+            : previewVerb,
         previewSource,
         matchType: 'exact',
       });
     }
 
-    const row = `(${id},${sqlString(rec.wylie)},${sqlString(rec.wylieLower)},${sqlString(tibetan)},${sqlString(letter)},${syllableCount},${inRy ? 1 : 0},${inIw ? 1 : 0},${in84000 ? 1 : 0},${inTcm ? 1 : 0},${inAll ? 1 : 0},${sourceCount},${sqlString(previewRy)},${sqlString(previewIw)},${sqlString(preview84000)},${sqlString(previewTcm)},${rec.ry.length},${rec.iw.length},${e84Entries.length},${tcmEntries.length},${sqlString(JSON.stringify(rec.ry))},${sqlString(JSON.stringify(rec.iw))},${sqlString(JSON.stringify(e84Entries))},${sqlString(JSON.stringify(e84Skt))},${sqlString(JSON.stringify(e84SynKeys))},${sqlString(JSON.stringify(tcmEntries))},${sqlString(ryText)},${sqlString(iwText)},${sqlString(e84Text)})`;
+    const row = `(${id},${sqlString(rec.wylie)},${sqlString(rec.wylieLower)},${sqlString(tibetan)},${sqlString(letter)},${syllableCount},${inRy ? 1 : 0},${inIw ? 1 : 0},${in84000 ? 1 : 0},${inTcm ? 1 : 0},${inVerb ? 1 : 0},${inAll ? 1 : 0},${sourceCount},${sqlString(previewRy)},${sqlString(previewIw)},${sqlString(preview84000)},${sqlString(previewTcm)},${sqlString(previewVerb)},${rec.ry.length},${rec.iw.length},${e84Entries.length},${tcmEntries.length},${rec.verb.length},${sqlString(JSON.stringify(rec.ry))},${sqlString(JSON.stringify(rec.iw))},${sqlString(JSON.stringify(e84Entries))},${sqlString(JSON.stringify(e84Skt))},${sqlString(JSON.stringify(e84SynKeys))},${sqlString(JSON.stringify(tcmEntries))},${sqlString(JSON.stringify(rec.verb))},${sqlString(JSON.stringify(verbInfo))},${sqlString(JSON.stringify(verbStemInfo))},${sqlString(ryText)},${sqlString(iwText)},${sqlString(e84Text)},${sqlString(verbText)})`;
     batchValues.push(row);
 
     if (batchValues.length >= ROWS_PER_INSERT) {
@@ -440,6 +473,8 @@ async function main() {
     e84Headwords,
     tcmEntries: rawCounts.tcm,
     tcmHeadwords,
+    verbEntries: rawCounts.verb,
+    verbHeadwords,
     sharedHeadwords,
     letterCounts,
     featured: orderedFeatured,

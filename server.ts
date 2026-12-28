@@ -13,6 +13,7 @@ import {
   type DpMatchInfo,
 } from './src/lib/tibetanAnalysis.ts';
 import {
+  buildVerbinatorStemIndex,
   formatVerbinatorPreview,
   parseVerbinatorEntry,
 } from './src/lib/verbinator.ts';
@@ -558,48 +559,6 @@ const store: LexiconStore = {
   letterCounts: {},
 };
 
-function registerVerbStem(
-  stemRaw: string,
-  tense: string,
-  lemma: string,
-  info: VerbInfo,
-  isInflectedStem: boolean
-): void {
-  const stemLower = cleanWylieKey(stemRaw).toLowerCase();
-  if (!stemLower || stemLower === '-') return;
-  const existing = store.verbStemIndex.get(stemLower);
-  if (!existing) {
-    store.verbStemIndex.set(stemLower, {
-      lemma,
-      tenses: tense ? [tense] : [],
-      ...(info.transitivity ? {transitivity: info.transitivity} : {}),
-      ...(info.volition ? {volition: info.volition} : {}),
-      syntaxFrames: [...info.syntaxFrames],
-      ...(isInflectedStem ? {isInflectedStem: true} : {}),
-    });
-    return;
-  }
-  if (tense && !existing.tenses.includes(tense)) {
-    existing.tenses.push(tense);
-  }
-  if (!existing.transitivity && info.transitivity) {
-    existing.transitivity = info.transitivity;
-  }
-  if (!existing.volition && info.volition) {
-    existing.volition = info.volition;
-  }
-  for (const frame of info.syntaxFrames) {
-    if (!existing.syntaxFrames.includes(frame)) {
-      existing.syntaxFrames.push(frame);
-    }
-  }
-  // Prefer lemma match over inflected stem match if the same form is both
-  if (!isInflectedStem) {
-    existing.isInflectedStem = false;
-    existing.lemma = lemma;
-  }
-}
-
 function ingestFile(filePath: string, dict: DictKey): number {
   const content = fs.readFileSync(filePath, 'utf8');
   const lines = content.split('\n');
@@ -722,36 +681,6 @@ async function loadLexicon(): Promise<void> {
         .join('\n')
         .toLowerCase();
 
-      for (const info of parsedList) {
-        if (info.crossRefLemma) {
-          registerVerbStem(
-            rec.wylie,
-            info.crossRefTense ?? '',
-            info.crossRefLemma,
-            info,
-            true
-          );
-          continue;
-        }
-        const lemmaLower = rec.wylieLower;
-        let lemmaHasStem = false;
-        const tenseLists: Array<[string, string[]]> = [
-          ['present', info.present],
-          ['past', info.past],
-          ['future', info.future],
-          ['imperative', info.imperative],
-        ];
-        for (const [tense, stems] of tenseLists) {
-          for (const stem of stems) {
-            const isSelf = cleanWylieKey(stem).toLowerCase() === lemmaLower;
-            if (isSelf) lemmaHasStem = true;
-            registerVerbStem(stem, tense, rec.wylie, info, !isSelf);
-          }
-        }
-        if (!lemmaHasStem) {
-          registerVerbStem(rec.wylie, '', rec.wylie, info, false);
-        }
-      }
     }
     if (rec.inAll) {
       sharedHeadwords++;
@@ -774,6 +703,11 @@ async function loadLexicon(): Promise<void> {
   });
 
   store.allRecords = records;
+  store.verbStemIndex = buildVerbinatorStemIndex(
+    records
+      .filter((rec) => rec.inVerb)
+      .map((rec) => ({wylie: rec.wylie, info: store.verbInfoByKey.get(rec.wylie) ?? []}))
+  );
   store.sortedLowerKeys = records.map((r) => r.wylieLower);
   store.sortedKeyToRecord = records;
   store.ryHeadwordCount = ryHeadwords;

@@ -7,6 +7,8 @@ import type {
   MorphologyTag,
   SearchHit,
   SearchMode,
+  SegmentVerbInfo,
+  VerbInfo,
 } from '../src/types';
 import {
   ANALYZE_MAX_LOOKAHEAD,
@@ -16,6 +18,7 @@ import {
   segmentClauseDP,
   type DpMatchInfo,
 } from '../src/lib/tibetanAnalysis';
+import {formatVerbinatorPreview} from '../src/lib/verbinator';
 
 // Minimal Cloudflare Worker binding types so tsc --noEmit passes without extra packages
 interface D1PreparedStatement {
@@ -40,7 +43,7 @@ export interface Env {
   SESSION_SECRET?: string;
 }
 
-type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
+type LexiconSource = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
 
 interface DbCustomEntry {
   wylie: string;
@@ -62,16 +65,20 @@ interface DbEntrySummary {
   in_iw: number;
   in_84000: number;
   in_tcm: number;
+  in_verb: number;
   in_all: number;
   source_count: number;
   preview_ry: string;
   preview_iw: string;
   preview_84000: string;
   preview_tcm: string;
+  preview_verb: string;
   ry_count: number;
   iw_count: number;
   e84_count: number;
   tcm_count: number;
+  verb_count: number;
+  verb_stem_json: string;
 }
 
 interface DbEntryFull extends DbEntrySummary {
@@ -81,13 +88,15 @@ interface DbEntryFull extends DbEntrySummary {
   e84_skt_json: string;
   e84_syn_json: string;
   tcm_json: string;
+  verb_json: string;
+  verb_info_json: string;
 }
 
 const SUMMARY_COLS =
-  'e.wylie, e.tibetan, e.syllable_count, e.in_ry, e.in_iw, e.in_84000, e.in_tcm, e.in_all, e.source_count, e.preview_ry, e.preview_iw, e.preview_84000, e.preview_tcm, e.ry_count, e.iw_count, e.e84_count, e.tcm_count';
+  'e.wylie, e.tibetan, e.syllable_count, e.in_ry, e.in_iw, e.in_84000, e.in_tcm, e.in_verb, e.in_all, e.source_count, e.preview_ry, e.preview_iw, e.preview_84000, e.preview_tcm, e.preview_verb, e.ry_count, e.iw_count, e.e84_count, e.tcm_count, e.verb_count, e.verb_stem_json';
 
 const FULL_COLS =
-  `${SUMMARY_COLS}, e.ry_json, e.iw_json, e.e84_entries_json, e.e84_skt_json, e.e84_syn_json, e.tcm_json`;
+  `${SUMMARY_COLS}, e.ry_json, e.iw_json, e.e84_entries_json, e.e84_skt_json, e.e84_syn_json, e.tcm_json, e.verb_json, e.verb_info_json`;
 
 const ewts = new EwtsConverter();
 const TIBETAN_REGEX = /[\u0F00-\u0FFF]/;
@@ -221,6 +230,7 @@ function dictWhereClause(dict: DictFilter, alias = 'e'): string {
   if (dict === 'iw') return `${alias}.in_iw = 1`;
   if (dict === '84000') return `${alias}.in_84000 = 1`;
   if (dict === 'tcm') return `${alias}.in_tcm = 1`;
+  if (dict === 'verb') return `${alias}.in_verb = 1`;
   if (dict === 'shared') return `${alias}.in_all = 1`;
   return '1 = 1';
 }
@@ -285,6 +295,7 @@ function customRowToSearchHit(
     inIw: false,
     in84000: false,
     inTcm: false,
+    inVerb: false,
     inDm: true,
     inAll: false,
     ryCount: 0,
@@ -347,7 +358,8 @@ function rowToSearchHit(
   const inIw = row.in_iw === 1;
   const in84000 = row.in_84000 === 1;
   const inTcm = row.in_tcm === 1;
-  let previewSource: 'ry' | 'iw' | '84000' | 'tcm' = 'ry';
+  const inVerb = row.in_verb === 1;
+  let previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'verb' = 'ry';
   let preview = row.preview_ry;
 
   if (dict === 'iw' && inIw) {
@@ -359,6 +371,9 @@ function rowToSearchHit(
   } else if (dict === 'tcm' && inTcm) {
     previewSource = 'tcm';
     preview = row.preview_tcm;
+  } else if (dict === 'verb' && inVerb) {
+    previewSource = 'verb';
+    preview = row.preview_verb;
   } else if (!inRy) {
     if (inIw) {
       previewSource = 'iw';
@@ -366,9 +381,12 @@ function rowToSearchHit(
     } else if (in84000) {
       previewSource = '84000';
       preview = row.preview_84000;
-    } else {
+    } else if (inTcm) {
       previewSource = 'tcm';
       preview = row.preview_tcm;
+    } else {
+      previewSource = 'verb';
+      preview = row.preview_verb;
     }
   }
 
@@ -379,11 +397,13 @@ function rowToSearchHit(
     inIw,
     in84000,
     inTcm,
+    inVerb,
     inAll: row.in_all === 1,
     ryCount: row.ry_count,
     iwCount: row.iw_count,
     e84Count: row.e84_count,
     tcmCount: row.tcm_count,
+    verbCount: row.verb_count,
     preview,
     previewSource,
     matchType,
@@ -418,7 +438,8 @@ function buildFtsQuery(rawQuery: string, dict: DictFilter): string | null {
   if (dict === 'ry') return `{ry_text}: (${phrase})`;
   if (dict === 'iw') return `{iw_text}: (${phrase})`;
   if (dict === '84000') return `{e84_text}: (${phrase})`;
-  return `{ry_text iw_text e84_text}: (${phrase})`;
+  if (dict === 'verb') return `{verb_text}: (${phrase})`;
+  return `{ry_text iw_text e84_text verb_text}: (${phrase})`;
 }
 
 async function fetchByWylieLowerBatch(
@@ -596,7 +617,7 @@ async function searchEnglish(
 
   const {results} = await db
     .prepare(
-      `SELECT ${SUMMARY_COLS}, bm25(entries_fts, 0.0, 2.0, 1.5, 1.8) AS rank
+      `      SELECT ${SUMMARY_COLS}, bm25(entries_fts, 0.0, 2.0, 1.5, 1.8, 2.0) AS rank
        FROM entries_fts
        JOIN entries e ON e.id = entries_fts.rowid
        WHERE entries_fts MATCH ? AND ${dictClause}
@@ -675,6 +696,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
       trimmed === 'iw' ||
       trimmed === '84000' ||
       trimmed === 'tcm' ||
+      trimmed === 'verb' ||
       trimmed === 'dm'
     ) {
       result.add(trimmed);
@@ -685,6 +707,7 @@ function parseActiveDicts(raw: string): Set<LexiconSource> {
     result.add('iw');
     result.add('84000');
     result.add('tcm');
+    result.add('verb');
     result.add('dm');
   }
   return result;
@@ -695,7 +718,8 @@ function rowInSources(row: DbEntrySummary, sources: Set<LexiconSource>): boolean
     (sources.has('ry') && row.in_ry === 1) ||
     (sources.has('iw') && row.in_iw === 1) ||
     (sources.has('84000') && row.in_84000 === 1) ||
-    (sources.has('tcm') && row.in_tcm === 1)
+    (sources.has('tcm') && row.in_tcm === 1) ||
+    (sources.has('verb') && row.in_verb === 1)
   );
 }
 
@@ -766,9 +790,14 @@ async function handleAnalyze(
     const showIw = sources.has('iw') && matchedRow.in_iw === 1;
     const show84 = sources.has('84000') && matchedRow.in_84000 === 1;
     const showTcm = sources.has('tcm') && matchedRow.in_tcm === 1;
+    const showVerb = sources.has('verb') && matchedRow.in_verb === 1;
     const morph =
       opts?.morphology ??
       (matchedRow.syllable_count === 1 ? getStandaloneMorphology(matchedRow.wylie) : undefined);
+    const stemVerbInfo =
+      showVerb && matchedRow.syllable_count === 1
+        ? (JSON.parse(matchedRow.verb_stem_json) as SegmentVerbInfo | null)
+        : null;
 
     return {
       text: surfaceText,
@@ -780,16 +809,19 @@ async function handleAnalyze(
       inIw: showIw,
       in84000: show84,
       inTcm: showTcm,
+      inVerb: showVerb,
       inDm: false,
       inAll: matchedRow.in_all === 1,
       ryPreview: showRy ? matchedRow.preview_ry : '',
       iwPreview: showIw ? matchedRow.preview_iw : '',
       e84Preview: show84 ? matchedRow.preview_84000 : '',
       tcmPreview: showTcm ? matchedRow.preview_tcm : '',
+      verbPreview: showVerb ? matchedRow.preview_verb : '',
       dmPreview: '',
       ...(opts?.fusedSuffix ? {surfaceText, fusedSuffix: opts.fusedSuffix} : {}),
       ...(matchedRow.syllable_count >= 2 ? {isCompound: true} : {}),
       ...(show84 ? {isDomainTerm: true} : {}),
+      ...(stemVerbInfo ? {verbInfo: stemVerbInfo} : {}),
       ...(morph ? {morphology: morph} : {}),
     };
   };
@@ -1743,6 +1775,8 @@ export default {
                 ry: [],
                 iw: [],
                 tcm: [],
+                verb: [],
+                verbInfo: [],
                 dm: [dm.definition],
                 dmCreatedAt: dm.created_at,
                 e84Entries: [],
@@ -1764,7 +1798,8 @@ export default {
                     inIw: r.in_iw === 1,
                     in84000: r.in_84000 === 1,
                     inTcm: r.in_tcm === 1,
-                    preview: r.preview_ry || r.preview_iw || r.preview_84000 || r.preview_tcm,
+                    inVerb: r.in_verb === 1,
+                    preview: r.preview_ry || r.preview_iw || r.preview_84000 || r.preview_tcm || r.preview_verb,
                   })),
               },
               200,
@@ -1773,7 +1808,7 @@ export default {
           }
           return jsonResponse(
             {
-              error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, or Dharmamitra.',
+              error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, Verbinator, or Dharmamitra.',
               wylie: queryWylie,
               tibetan: toTibetan(queryWylie),
             },
@@ -1787,6 +1822,8 @@ export default {
         const e84Sanskrit: string[] = JSON.parse(row.e84_skt_json);
         const e84SynKeys: string[] = JSON.parse(row.e84_syn_json);
         const tcm: string[] = JSON.parse(row.tcm_json);
+        const verb: string[] = JSON.parse(row.verb_json);
+        const verbInfo: VerbInfo[] = JSON.parse(row.verb_info_json);
 
         // Component sub-phrases
         const syllables = row.wylie.split(' ').filter(Boolean);
@@ -1808,6 +1845,7 @@ export default {
           ...ry,
           ...iw,
           ...e84Entries.map((e) => e.text),
+          ...verb,
         ]);
         const lookupKeys = Array.from(
           new Set([
@@ -1856,7 +1894,8 @@ export default {
             inIw: r.in_iw === 1,
             in84000: r.in_84000 === 1,
             inTcm: r.in_tcm === 1,
-            preview: r.preview_ry || r.preview_iw || r.preview_84000 || r.preview_tcm,
+            inVerb: r.in_verb === 1,
+            preview: r.preview_ry || r.preview_iw || r.preview_84000 || r.preview_tcm || r.preview_verb,
           }));
 
         return jsonResponse(
@@ -1867,10 +1906,13 @@ export default {
             inIw: row.in_iw === 1,
             in84000: row.in_84000 === 1,
             inTcm: row.in_tcm === 1,
+            inVerb: row.in_verb === 1,
             inAll: row.in_all === 1,
             ry,
             iw,
             tcm,
+            verb,
+            verbInfo,
             e84Entries,
             e84Sanskrit,
             e84Synonyms: e84SynKeys.map((k) => {

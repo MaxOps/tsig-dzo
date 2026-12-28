@@ -14,6 +14,7 @@ See it in action at: [tsig.dzodchenmo.workers.dev/](https://tsig.dzodchenmo.work
   - `data/45-84000Synonyms` — 11,273 synonym entries
   - `data/46-84000Skt` — 24,141 Sanskrit equivalent entries
 - **Bod Rgya Tshig Mdzod Chen Mo** (`data/25-tshig-mdzod-chen-mo-Tib`) — 52,432 Tibetan-language entries (52,431 headwords), converted to Tibetan Unicode script
+- **Verbinator** (`data/26-Verbinator`) — Tibetan verb forms, meanings, transitivity, and syntax data
 - **Combined index** — 176,747 unique headwords (2,939 shared across all four lexicons)
 
 Dictionary data files are loaded into memory by the Express server at startup. If any file is missing in `data/`, the server automatically downloads it from [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary) on boot.
@@ -86,10 +87,10 @@ All endpoints are served by `server.ts`:
 
 | Endpoint | Description |
 | --- | --- |
-| `GET /api/meta` | Returns exact corpus counts, per-letter counts, and featured terms |
-| `GET /api/search?q=&mode=&dict=&limit=&offset=` | Searches by auto-detected mode, Wylie/Tibetan, or English (`dict`: `all`, `ry`, `iw`, `84000`, `tcm`, `shared`) |
-| `GET /api/entry?wylie=` | Returns full RY, IW, 84000 & TCM (Tibetan script) definitions, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
-| `GET /api/analyze?text=&dicts=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`, `tcm`) |
+| `GET /api/meta` | Returns exact corpus counts (including Verbinator), per-letter counts, and featured terms |
+| `GET /api/search?q=&mode=&dict=&limit=&offset=` | Searches by auto-detected mode, Wylie/Tibetan, or English (`dict`: `all`, `ry`, `iw`, `84000`, `tcm`, `verb`, `shared`) |
+| `GET /api/entry?wylie=` | Returns full RY, IW, 84000, TCM (Tibetan script), and Verbinator definitions, parsed verb forms and syntax data, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
+| `GET /api/analyze?text=&dicts=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`, `tcm`, `verb`) |
 | `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
 | `POST /api/explain` | Proxies Dharmamitra's public translation API for passage translations and key-term explanations (requires no API key) |
 
@@ -97,9 +98,9 @@ All endpoints are served by `server.ts`:
 
 - `wrangler.toml` — configures Workers Static Assets (`./dist`), SPA routing, and the `DB` D1 binding
 - `cloudflare/schema.sql` — creates the indexed `entries` table and `entries_fts` (FTS5) virtual table (~145 MB total once populated, well under D1's 500 MB free database limit)
-- `worker/index.ts` — implements `/api/meta`, `/api/search`, `/api/entry`, `/api/browse`, `/api/analyze`, and `/api/explain` using D1 + batched `IN (...)` queries and outbound `fetch()`
+- `worker/index.ts` — implements `/api/meta`, `/api/search`, `/api/entry`, `/api/browse`, `/api/analyze`, and `/api/explain` using D1 (including Verbinator search and phrase-analysis data), batched `IN (...)` queries, and outbound `fetch()`
 - `worker/meta.ts` — precomputed corpus stats and featured terms (0 D1 reads per load)
-- `scripts/build-d1-seed.ts` — builds chunked SQL seed files in `cloudflare/seed/` (~3.5 MB each) and regenerates `worker/meta.ts`
+- `scripts/build-d1-seed.ts` — builds chunked SQL seed files in `cloudflare/seed/` (~3.5 MB each), including Verbinator forms and stem metadata, and regenerates `worker/meta.ts`
 
 ### Deployment Steps
 

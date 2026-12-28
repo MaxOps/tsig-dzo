@@ -1,4 +1,93 @@
-import type {VerbInfo} from '../types.ts';
+import type {SegmentVerbInfo, VerbInfo} from '../types.ts';
+
+export function buildVerbinatorStemIndex(
+  records: Iterable<{wylie: string; info: VerbInfo[]}>
+): Map<string, SegmentVerbInfo> {
+  const index = new Map<string, SegmentVerbInfo>();
+  const registerStem = (
+    stemRaw: string,
+    tense: string,
+    lemma: string,
+    info: VerbInfo,
+    isInflectedStem: boolean
+  ) => {
+    const stemLower = stemRaw
+      .trim()
+      .replace(/\uFEFF/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/[/_]+$/g, '')
+      .trim()
+      .toLowerCase();
+    if (!stemLower || stemLower === '-') return;
+    const existing = index.get(stemLower);
+    if (!existing) {
+      index.set(stemLower, {
+        lemma,
+        tenses: tense ? [tense] : [],
+        ...(info.transitivity ? {transitivity: info.transitivity} : {}),
+        ...(info.volition ? {volition: info.volition} : {}),
+        syntaxFrames: [...info.syntaxFrames],
+        ...(isInflectedStem ? {isInflectedStem: true} : {}),
+      });
+      return;
+    }
+    if (tense && !existing.tenses.includes(tense)) existing.tenses.push(tense);
+    if (!existing.transitivity && info.transitivity) existing.transitivity = info.transitivity;
+    if (!existing.volition && info.volition) existing.volition = info.volition;
+    for (const frame of info.syntaxFrames) {
+      if (!existing.syntaxFrames.includes(frame)) existing.syntaxFrames.push(frame);
+    }
+    if (!isInflectedStem) {
+      existing.isInflectedStem = false;
+      existing.lemma = lemma;
+    }
+  };
+
+  for (const {wylie, info: infos} of records) {
+    const lemmaLower = wylie
+      .trim()
+      .replace(/\uFEFF/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/[/_]+$/g, '')
+      .trim()
+      .toLowerCase();
+    for (const info of infos) {
+      if (info.crossRefLemma) {
+        registerStem(
+          wylie,
+          info.crossRefTense ?? '',
+          info.crossRefLemma,
+          info,
+          true
+        );
+        continue;
+      }
+      let lemmaHasStem = false;
+      const tenseLists: Array<[string, string[]]> = [
+        ['present', info.present],
+        ['past', info.past],
+        ['future', info.future],
+        ['imperative', info.imperative],
+      ];
+      for (const [tense, stems] of tenseLists) {
+        for (const stem of stems) {
+          const isSelf =
+            stem
+              .trim()
+              .replace(/\uFEFF/g, '')
+              .replace(/\s+/g, ' ')
+              .replace(/[/_]+$/g, '')
+              .trim()
+              .toLowerCase() === lemmaLower;
+          if (isSelf) lemmaHasStem = true;
+          registerStem(stem, tense, wylie, info, !isSelf);
+        }
+      }
+      if (!lemmaHasStem) registerStem(wylie, '', wylie, info, false);
+    }
+  }
+  return index;
+}
 
 function extractBracedTerms(line: string): string[] {
   const out: string[] = [];

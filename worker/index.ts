@@ -782,16 +782,70 @@ async function handleAnalyze(
     | {kind: 'row'; row: DbEntrySummary}
     | {kind: 'dm'; dm: DbCustomEntry};
 
+  const extractPrimary84000Category = (entriesJson: string): string | undefined => {
+    try {
+      const entries = JSON.parse(entriesJson || '[]') as E84Entry[];
+      let firstCat: string | undefined;
+      let hasTermCat = false;
+      for (const ent of entries) {
+        if (!ent?.category) continue;
+        if (!firstCat) firstCat = ent.category;
+        if (ent.category === 'term') {
+          hasTermCat = true;
+          break;
+        }
+      }
+      return hasTermCat ? 'term' : firstCat;
+    } catch {
+      return undefined;
+    }
+  };
+
+  // Pre-fetch 84000 category only for 84000-only candidates so DP can soft-demote
+  // proper names (<person>/<place>/<text>) without inflating SUMMARY_COLS.
+  const e84OnlyCategoryMap = new Map<string, string>();
+  if (sources.has('84000')) {
+    const e84OnlyKeys: string[] = [];
+    for (const [key, row] of foundMap.entries()) {
+      if (row.in_84000 === 1 && row.source_count === 1) {
+        e84OnlyKeys.push(key);
+      }
+    }
+    if (e84OnlyKeys.length > 0) {
+      try {
+        const CHUNK = 80;
+        for (let i = 0; i < e84OnlyKeys.length; i += CHUNK) {
+          const slice = e84OnlyKeys.slice(i, i + CHUNK);
+          const placeholders = slice.map(() => '?').join(',');
+          const {results} = await db
+            .prepare(
+              `SELECT wylie_lower, e84_entries_json FROM entries WHERE wylie_lower IN (${placeholders})`
+            )
+            .bind(...slice)
+            .all<{wylie_lower: string; e84_entries_json: string}>();
+          for (const r of results) {
+            const category = extractPrimary84000Category(r.e84_entries_json);
+            if (category) e84OnlyCategoryMap.set(r.wylie_lower, category);
+          }
+        }
+      } catch {
+        // Non-fatal: DP falls back without category demotion
+      }
+    }
+  }
+
   const lookupForDp = (candidate: string): DpMatchInfo<SegmentPayload> | null => {
     const candLower = candidate.toLowerCase();
     const row = foundMap.get(candLower);
     if (row && rowInSources(row, sources)) {
+      const domainCategory = e84OnlyCategoryMap.get(candLower);
       return {
         payload: {kind: 'row', row},
         matchedWylie: row.wylie,
         sourceCount: row.source_count,
         in84000: sources.has('84000') && row.in_84000 === 1,
         hasSanskritOrCategory: sources.has('84000') && row.e84_count > 0,
+        ...(domainCategory ? {domainCategory} : {}),
       };
     }
     const dm = customMap.get(candLower);
@@ -865,19 +919,6 @@ async function handleAnalyze(
     }
 
     const syllables = trimmed.split(/\s+/).filter(Boolean);
-    if (syllables.length > ANALYZE_MAX_LOOKAHEAD) {
-      const fullClause = syllables.join(' ');
-      const fullClauseHit = lookupForDp(fullClause);
-      if (fullClauseHit) {
-        segments.push(
-          fullClauseHit.payload.kind === 'row'
-            ? toMatchedSegment(fullClauseHit.payload.row, fullClause)
-            : toDmMatchedSegment(fullClauseHit.payload.dm, fullClause)
-        );
-        continue;
-      }
-    }
-
     const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
     for (const choice of choices) {
       if (choice.match) {
@@ -934,24 +975,8 @@ async function handleAnalyze(
             .bind(...slice)
             .all<{wylie_lower: string; e84_entries_json: string; e84_skt_json: string}>();
           for (const r of results) {
-            let category: string | undefined;
+            const category = extractPrimary84000Category(r.e84_entries_json);
             let sanskrit: string | undefined;
-            try {
-              const entries = JSON.parse(r.e84_entries_json || '[]') as E84Entry[];
-              let firstCat: string | undefined;
-              let hasTermCat = false;
-              for (const ent of entries) {
-                if (!ent?.category) continue;
-                if (!firstCat) firstCat = ent.category;
-                if (ent.category === 'term') {
-                  hasTermCat = true;
-                  break;
-                }
-              }
-              category = hasTermCat ? 'term' : firstCat;
-            } catch {
-              // ignore malformed JSON
-            }
             try {
               const skt = JSON.parse(r.e84_skt_json || '[]') as string[];
               if (skt[0]?.trim()) sanskrit = skt[0].trim();

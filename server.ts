@@ -1171,6 +1171,7 @@ function analyzePhrase(
         sourceCount: sourcePresenceCount(rec),
         in84000: sources.has('84000') && rec.in84000,
         hasSanskritOrCategory: e84Meta.hasAny,
+        ...(e84Meta.category ? {domainCategory: e84Meta.category} : {}),
       };
     }
     if (sources.has('dm')) {
@@ -1248,19 +1249,6 @@ function analyzePhrase(
     }
 
     const syllables = trimmedPart.split(/\s+/).filter(Boolean);
-    if (syllables.length > ANALYZE_MAX_LOOKAHEAD) {
-      const fullClause = syllables.join(' ');
-      const fullClauseHit = lookupForDp(fullClause);
-      if (fullClauseHit) {
-        segments.push(
-          fullClauseHit.payload.kind === 'record'
-            ? toMatchedSegment(fullClauseHit.payload.rec, fullClause)
-            : toDmMatchedSegment(fullClauseHit.payload.dm, fullClause)
-        );
-        continue;
-      }
-    }
-
     const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
     for (const choice of choices) {
       if (choice.match) {

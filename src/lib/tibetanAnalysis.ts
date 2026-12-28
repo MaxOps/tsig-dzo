@@ -117,6 +117,40 @@ const FUSED_SUFFIX_RULES: ReadonlyArray<FusedRule> = [
   },
 ];
 
+const APOSTROPHE_FUSED_SUFFIXES: ReadonlySet<string> = new Set(
+  FUSED_SUFFIX_RULES.filter((r) => r.allowAChungStem).map((r) => r.suffix)
+);
+
+// Standalone case, topic, ablative, and sentence-final particles that should
+// not be swallowed as the tail of a multi-syllable dictionary gloss.
+// Adverbializers (tu/du/ru/su) and converb 'te' are intentionally excluded so
+// established forms like "rab tu", "bar du", "rtag tu", and "gal te" stay intact.
+const TRAILING_STANDALONE_PARTICLES: ReadonlySet<string> = new Set([
+  'gi',
+  'kyi',
+  'gyi',
+  'yi',
+  'gis',
+  'kyis',
+  'gyis',
+  'yis',
+  'la',
+  'na',
+  'nas',
+  'las',
+  'ni',
+  'ro',
+  'lo',
+]);
+
+function hasTrailingApostropheFusedSuffix(text: string): boolean {
+  const lower = text.trim().toLowerCase();
+  for (const suffix of APOSTROPHE_FUSED_SUFFIXES) {
+    if (lower.endsWith(suffix)) return true;
+  }
+  return false;
+}
+
 const VOWEL_END_RE = /[aeiou]$/i;
 const HAS_CONSONANT_RE = /[bcdfghjklmnpqrstvwxyz']/i;
 
@@ -201,6 +235,7 @@ export interface DpMatchInfo<T> {
   sourceCount: number;
   in84000: boolean;
   hasSanskritOrCategory: boolean;
+  domainCategory?: string;
   fusedSuffix?: string;
   morphology?: MorphologyTag;
 }
@@ -235,9 +270,40 @@ export function scoreMatchCandidate<T>(
     score += 8;
   }
 
-  // Small penalty for fused-suffix stripping so exact unstripped headwords always win ties
   if (match.fusedSuffix) {
-    score -= 18;
+    // Apostrophe-fused particles ('i, 'is, 'o, 'ang, 'am) are unambiguous and split cleanly;
+    // keep a penalty for bare -s/-r so unstripped headwords win ambiguous ties.
+    if (!APOSTROPHE_FUSED_SUFFIXES.has(match.fusedSuffix)) {
+      score -= 18;
+    }
+  } else if (hasTrailingApostropheFusedSuffix(match.matchedWylie)) {
+    // Prefer separating a fused apostrophe particle when the stem is also indexed.
+    score -= 40;
+  }
+
+  // Down-weight single-source non-84000 multi-syllable entries (often phrasebook glosses).
+  if (len >= 2 && match.sourceCount === 1 && !match.in84000) {
+    score -= 40;
+  }
+
+  // Soft-demote 84000-only proper names (<person>/<place>/<text>) so common words win ties.
+  if (
+    match.in84000 &&
+    match.sourceCount === 1 &&
+    match.domainCategory &&
+    match.domainCategory !== 'term'
+  ) {
+    score -= 55;
+  }
+
+  // Penalize multi-syllable entries ending in a standalone case/topic/final particle.
+  if (len >= 2 && !match.fusedSuffix) {
+    const lower = match.matchedWylie.trim().toLowerCase();
+    const lastSpace = lower.lastIndexOf(' ');
+    const lastSyl = lastSpace === -1 ? lower : lower.slice(lastSpace + 1);
+    if (TRAILING_STANDALONE_PARTICLES.has(lastSyl)) {
+      score -= 80;
+    }
   }
 
   return score;
@@ -279,10 +345,16 @@ export function segmentClauseDP<T>(
             match: exactMatch,
           };
         }
-      } else {
-        // 2. Fused-particle stripped candidates (only when exact span is absent)
+      }
+
+      // 2. Fused-particle stripped candidates:
+      //    always test apostrophe-fused particles ('i, 'is, 'o, 'ang, 'am) even when the
+      //    fused surface form is indexed; only test bare -s/-r when no exact match exists
+      //    so past-tense verbs (e.g. skyes) and particles (kyis/nas/las) are not over-split.
+      if (!exactMatch || hasTrailingApostropheFusedSuffix(surfaceText)) {
         const fusedList = getFusedCandidates(surfaceText);
         for (const fused of fusedList) {
+          if (exactMatch && !APOSTROPHE_FUSED_SUFFIXES.has(fused.suffix)) continue;
           const stemMatch = lookupExact(fused.stem);
           if (!stemMatch) continue;
           const enriched: DpMatchInfo<T> = {

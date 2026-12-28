@@ -26,8 +26,8 @@ export interface GrammarRuleResult {
 }
 
 const PRONOUNS = new Set([
-  'nga', 'nged', 'khyed', 'khyod', 'khong', 'de', 'di', ''di', ''dis',
-  ''di la', 'de la', 'rang', 'rang nyid', 'tshos', 'kho', 'mo',
+  'nga', 'nged', 'khyed', 'khyod', 'khong', 'de', 'di', "'di", "'dis",
+  "'di la", 'de la', 'rang', 'rang nyid', 'tshos', 'kho', 'mo',
 ]);
 
 const NEGATION_WORDS = new Set(['mi', 'ma', 'med', 'min']);

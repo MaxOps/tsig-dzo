@@ -72,7 +72,8 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 
 - Paste a Tibetan Unicode sentence or Wylie passage (or click an example passage) and choose **Analyze Phrase**.
 - Use the lexicon scope chips (**All**, **Rangjung Yeshe**, **Ives Waldo**, **84000**, **Tshig Mdzod Chen Mo**) to select all, any single dictionary, or any combination.
-- The server splits clauses on shad/punctuation and runs **greedy longest-match segmentation** (up to 7 syllables per compound) against the selected lexicons.
+- The server splits clauses on shad/punctuation and runs **dynamic-programming segmentation** (up to 8 syllables per compound) against the selected lexicons.
+- A deterministic, model-free grammar pass then assigns POS candidates and applies contextual particle/converb rules using existing dictionary and Verbinator evidence. It runs in both Express and Cloudflare Worker deployments; see [the grammar-layer notes](docs/tibetan-grammar-rules.md).
 - Click any matched segment to inspect its full entries below, or click **Open in Dictionary** to continue browsing there.
 - Click **English Explained** to request a translation and key-term breakdown via Dharmamitra's public API (italicized Wylie terms matching your segmented passage link straight back to your local entries).
 

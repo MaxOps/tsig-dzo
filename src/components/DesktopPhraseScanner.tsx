@@ -56,6 +56,14 @@ const SOURCE_ABBR: Record<ScannerLexiconId, string> = {
   dm: 'DM',
 };
 
+const SOURCE_FULL: Record<ScannerLexiconId, string> = {
+  ry: 'Rangjung Yeshe',
+  iw: 'Ives Waldo',
+  '84000': '84000',
+  tcm: 'Tshig Mdzod Chen Mo',
+  dm: 'Dharmamitra',
+};
+
 const PREFETCH_LIMIT = 25;
 const PREFETCH_CONCURRENCY = 5;
 
@@ -339,10 +347,10 @@ export function DesktopPhraseScanner({
   return (
     <section
       aria-label="Full phrase breakdown"
-      className="hidden lg:block border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] rounded-md overflow-hidden"
+      className="hidden lg:block border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1815] rounded-md"
     >
       {/* Table Top Bar */}
-      <div className="flex items-center justify-between gap-4 px-6 py-3 border-b border-stone-200 dark:border-stone-800 bg-[#FBF9F5]/70 dark:bg-[#141210]/50">
+      <div className="flex items-center justify-between gap-4 px-6 py-3 border-b border-stone-200 dark:border-stone-800 bg-[#FBF9F5]/70 dark:bg-[#141210]/50 rounded-t-md">
         <div className="flex items-baseline gap-3">
           <h2 className="text-xs font-medium tracking-wide text-[#1C1917] dark:text-[#F2EFE9]">
             Phrase breakdown
@@ -363,7 +371,7 @@ export function DesktopPhraseScanner({
       </div>
 
       {/* Column Headers */}
-      <div className="grid grid-cols-[minmax(190px,240px)_110px_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_124px_minmax(0,1fr)] gap-x-6 px-6 py-2 border-b border-stone-200/80 dark:border-stone-800/80 text-[11px] font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
+      <div className="grid grid-cols-[minmax(190px,240px)_88px_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_96px_minmax(0,1fr)] gap-x-5 px-6 py-2 border-b border-stone-200/80 dark:border-stone-800/80 text-[11px] font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
         <div>Tibetan &amp; Sanskrit</div>
         <div>Source</div>
         <div>Definition</div>
@@ -400,7 +408,7 @@ export function DesktopPhraseScanner({
               {/* Summary Row */}
               <div
                 onClick={seg.found ? () => toggleRow(row) : undefined}
-                className={`grid grid-cols-[minmax(190px,240px)_110px_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_124px_minmax(0,1fr)] gap-x-6 items-start px-6 py-4 transition-colors ${
+                className={`grid grid-cols-[minmax(190px,240px)_88px_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_96px_minmax(0,1fr)] gap-x-5 items-start px-6 py-4 transition-colors ${
                   seg.found
                     ? 'cursor-pointer hover:bg-[#FBF9F5]/80 dark:hover:bg-[#141210]/40'
                     : ''
@@ -431,24 +439,46 @@ export function DesktopPhraseScanner({
                   )}
                 </div>
 
-                {/* Column 2: Abbreviated lexicon source(s) */}
+                {/* Column 2: Up to 2 abbreviated lexicon sources + +N pill */}
                 <div className="pt-1 text-[11px] font-semibold tracking-wide leading-relaxed">
                   {seg.found && sourceCodes.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                      {sourceCodes.map((code, cIdx) => (
-                        <span key={code} className="inline-flex items-center gap-1.5">
-                          {cIdx > 0 && (
+                    (() => {
+                      const visibleSources = sourceCodes.slice(0, 2);
+                      const hiddenSources = sourceCodes.slice(2);
+                      const hiddenLabel = hiddenSources.map((c) => SOURCE_FULL[c]).join(', ');
+                      return (
+                        <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+                          {visibleSources.map((code, cIdx) => (
+                            <span key={code} className="inline-flex items-center gap-1">
+                              {cIdx > 0 && (
+                                <span
+                                  aria-hidden="true"
+                                  className="text-stone-300 dark:text-stone-700 font-normal"
+                                >
+                                  ·
+                                </span>
+                              )}
+                              <span className={SOURCE_CODE_CLASSES[code]}>{SOURCE_ABBR[code]}</span>
+                            </span>
+                          ))}
+                          {hiddenSources.length > 0 && (
                             <span
-                              aria-hidden="true"
-                              className="text-stone-300 dark:text-stone-700 font-normal"
+                              title={hiddenLabel}
+                              aria-label={`Also in: ${hiddenLabel}`}
+                              className="relative group inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium leading-none rounded-full border border-stone-200 dark:border-stone-700 bg-stone-100/80 dark:bg-stone-800/80 text-[#57534E] dark:text-[#C8C0B4] tabular-nums cursor-default"
                             >
-                              ·
+                              +{hiddenSources.length}
+                              <span
+                                role="tooltip"
+                                className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 bottom-full mb-1.5 z-20 whitespace-nowrap rounded border border-stone-200 dark:border-stone-700 bg-[#1C1917] dark:bg-[#F2EFE9] px-2 py-1 text-[11px] font-normal tracking-normal text-[#FBF9F5] dark:text-[#141210] shadow-sm"
+                              >
+                                {hiddenLabel}
+                              </span>
                             </span>
                           )}
-                          <span className={SOURCE_CODE_CLASSES[code]}>{SOURCE_ABBR[code]}</span>
-                        </span>
-                      ))}
-                    </div>
+                        </div>
+                      );
+                    })()
                   ) : (
                     <span className="text-stone-400 dark:text-stone-600 font-normal">—</span>
                   )}

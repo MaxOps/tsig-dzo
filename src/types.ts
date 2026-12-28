@@ -213,6 +213,7 @@ export interface AnalyzeResponse {
   isTibetanInput: boolean;
   exactMatch?: AnalysisSegment | null;
   segments: AnalysisSegment[];
+  alternativeHeadwords?: AnalysisSegment[];
 }
 
 export interface SavedBookmark {

@@ -43,6 +43,7 @@ interface ScannerRow {
   seg: AnalysisSegment;
   segIdx: number;
   isExact: boolean;
+  isAlternative?: boolean;
 }
 
 const SOURCE_CODE_CLASSES: Record<ScannerLexiconId, string> = {
@@ -222,6 +223,15 @@ export function DesktopPhraseScanner({
     if (analysis.exactMatch && wordCount > 1) {
       list.push({id: 'exact', seg: analysis.exactMatch, segIdx: -1, isExact: true});
     }
+    analysis.alternativeHeadwords?.forEach((seg, idx) => {
+      list.push({
+        id: `alternative-${idx}`,
+        seg,
+        segIdx: -1,
+        isExact: false,
+        isAlternative: true,
+      });
+    });
     analysis.segments.forEach((seg, idx) => {
       if (seg.isPunctuation) return;
       list.push({id: `seg-${idx}`, seg, segIdx: idx, isExact: false});
@@ -456,7 +466,7 @@ export function DesktopPhraseScanner({
       {/* Rows */}
       <div className="divide-y divide-stone-200/80 dark:divide-stone-800/80">
         {rows.map((row) => {
-          const {seg, isExact} = row;
+          const {seg, isExact, isAlternative} = row;
           const key = seg.wylie.trim().toLowerCase();
           const rawEntry = entriesMap[key] ?? null;
           const scoped = rawEntry ? scopeEntry(rawEntry, activeSet) : null;
@@ -507,6 +517,11 @@ export function DesktopPhraseScanner({
                   {isExact && (
                     <div className="text-[10.5px] font-medium tracking-wide text-[#8B261D] dark:text-[#E28376] mb-1">
                       Exact phrase match
+                    </div>
+                  )}
+                  {isAlternative && (
+                    <div className="text-[10.5px] font-medium tracking-wide text-[#5B3E6B] dark:text-[#C9A7DB] mb-1">
+                      Alternate phrase grouping
                     </div>
                   )}
                   {scriptDisplay !== 'wylie' && seg.tibetan && (

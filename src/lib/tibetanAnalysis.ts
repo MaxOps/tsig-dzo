@@ -174,6 +174,9 @@ export function getFusedCandidates(phrase: string): FusedCandidate[] {
   const lastSyl = lastSpace === -1 ? trimmed : trimmed.slice(lastSpace + 1);
   const lastLower = lastSyl.toLowerCase();
 
+  // These are complete standalone particles, not stems with a fused suffix.
+  if (STANDALONE_MORPHOLOGY[lastLower]?.kind === 'particle') return [];
+
   const out: FusedCandidate[] = [];
   const seen = new Set<string>();
 
@@ -236,6 +239,7 @@ export interface DpMatchInfo<T> {
   in84000: boolean;
   hasSanskritOrCategory: boolean;
   domainCategory?: string;
+  isVerb?: boolean;
   fusedSuffix?: string;
   morphology?: MorphologyTag;
 }
@@ -252,10 +256,14 @@ export function scoreMatchCandidate<T>(
   len: number,
   match: DpMatchInfo<T>
 ): number {
-  let score = len === 1 ? 12 : 12 + len * len * 16;
+  let score = len === 1 ? 12 : 12 + len * len * 24 + (len - 1) * 16;
 
   // Prefer terms corroborated across multiple lexicons
   score += Math.min(4, match.sourceCount) * 5;
+
+  if (len === 1 && match.isVerb) {
+    score += 20;
+  }
 
   // Prefer recognized Buddhist / 84000 glossary terminology
   if (match.in84000) {
@@ -335,7 +343,19 @@ export function segmentClauseDP<T>(
       // 1. Exact unstripped span
       const exactMatch = lookupExact(surfaceText);
       if (exactMatch) {
-        const candidateScore = scoreMatchCandidate(len, exactMatch) + dp[i + len];
+        const precedingParticle =
+          i > 0 ? getStandaloneMorphology(syllables[i - 1]) : undefined;
+        const finalSyllableMatch =
+          len > 1 ? lookupExact(syllables[i + len - 1]) : null;
+        const phraseVerbPenalty =
+          len > 1 &&
+          precedingParticle?.role === 'ergative' &&
+          finalSyllableMatch?.isVerb &&
+          !exactMatch.isVerb
+            ? 100
+            : 0;
+        const candidateScore =
+          scoreMatchCandidate(len, exactMatch) - phraseVerbPenalty + dp[i + len];
         if (candidateScore > dp[i]) {
           dp[i] = candidateScore;
           choiceAt[i] = {

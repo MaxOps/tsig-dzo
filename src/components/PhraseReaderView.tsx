@@ -1569,6 +1569,25 @@ export function PhraseReaderView({
               })}
               <div aria-hidden="true" className="shrink-0 w-[calc(100%-120px)] sm:hidden" />
             </div>
+            {analysis.alternativeHeadwords && analysis.alternativeHeadwords.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
+                  Alternate phrase groupings
+                </span>
+                {analysis.alternativeHeadwords.map((seg, idx) => (
+                  <button
+                    key={`${seg.wylie}-${idx}`}
+                    type="button"
+                    onClick={() => handleSegmentClick(seg)}
+                    className="rounded border border-[#5B3E6B]/30 bg-[#5B3E6B]/5 px-2.5 py-1.5 text-xs text-[#5B3E6B] hover:bg-[#5B3E6B]/10 dark:border-[#C9A7DB]/30 dark:bg-[#C9A7DB]/5 dark:text-[#C9A7DB] dark:hover:bg-[#C9A7DB]/10"
+                  >
+                    {scriptDisplay !== 'tibetan' && seg.wylie}
+                    {scriptDisplay === 'both' && seg.tibetan && ' · '}
+                    {scriptDisplay !== 'wylie' && seg.tibetan}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Mobile & Tablet Selected Segment Monograph (unchanged below lg) */}

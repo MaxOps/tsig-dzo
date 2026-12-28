@@ -1048,6 +1048,7 @@ function analyzePhrase(
   isTibetanInput: boolean;
   exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
+  alternativeHeadwords: AnalysisSegment[];
 } {
   const isTibetanInput = containsTibetan(inputText);
   const fullWylie = isTibetanInput
@@ -1172,6 +1173,7 @@ function analyzePhrase(
         in84000: sources.has('84000') && rec.in84000,
         hasSanskritOrCategory: e84Meta.hasAny,
         ...(e84Meta.category ? {domainCategory: e84Meta.category} : {}),
+        isVerb: sources.has('verb') && rec.inVerb,
       };
     }
     if (sources.has('dm')) {
@@ -1183,6 +1185,7 @@ function analyzePhrase(
           sourceCount: 1,
           in84000: false,
           hasSanskritOrCategory: false,
+          isVerb: false,
         };
       }
     }
@@ -1223,6 +1226,8 @@ function analyzePhrase(
 
   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
   const segments: AnalysisSegment[] = [];
+  const alternativeHeadwords: AnalysisSegment[] = [];
+  const seenAlternativeHeadwords = new Set<string>();
 
   for (const part of clauseParts) {
     if (!part || !part.trim()) continue;
@@ -1250,6 +1255,32 @@ function analyzePhrase(
 
     const syllables = trimmedPart.split(/\s+/).filter(Boolean);
     const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
+    const choicesByStart = new Map(choices.map((choice) => [choice.start, choice]));
+    for (const start of choicesByStart.keys()) {
+      for (let len = 2; len <= Math.min(ANALYZE_MAX_LOOKAHEAD, syllables.length - start); len++) {
+        const end = start + len;
+        let cursor = start;
+        while (cursor < end) {
+          const choice = choicesByStart.get(cursor);
+          if (!choice || choice.end !== cursor + 1) break;
+          cursor = choice.end;
+        }
+        if (cursor !== end) continue;
+
+        const phrase = syllables.slice(start, start + len).join(' ');
+        const phraseKey = phrase.toLowerCase();
+        if (seenAlternativeHeadwords.has(phraseKey)) continue;
+        const phraseHit = lookupForDp(phrase);
+        if (!phraseHit) continue;
+        seenAlternativeHeadwords.add(phraseKey);
+        alternativeHeadwords.push(
+          phraseHit.payload.kind === 'record'
+            ? toMatchedSegment(phraseHit.payload.rec, phrase)
+            : toDmMatchedSegment(phraseHit.payload.dm, phrase)
+        );
+      }
+    }
+
     for (const choice of choices) {
       if (choice.match) {
         const opts = choice.match.fusedSuffix
@@ -1293,6 +1324,7 @@ function analyzePhrase(
     isTibetanInput,
     exactMatch,
     segments,
+    alternativeHeadwords,
   };
 }
 

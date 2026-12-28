@@ -6,12 +6,13 @@ import {fileURLToPath} from 'url';
 import {EwtsConverter} from 'tibetan-ewts-converter';
 import {
   ANALYZE_MAX_LOOKAHEAD,
+  annotateClauseSyntax,
   getFusedCandidates,
   getStandaloneMorphology,
   segmentClauseDP,
   type DpMatchInfo,
 } from './src/lib/tibetanAnalysis';
-import type {MorphologyTag} from './src/types';
+import type {MorphologyTag, SyntaxHint} from './src/types';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -117,6 +118,7 @@ interface AnalysisSegment {
   domainCategory?: string;
   sanskrit?: string;
   morphology?: MorphologyTag;
+  syntax?: SyntaxHint;
 }
 
 const ewts = new EwtsConverter();
@@ -1278,6 +1280,8 @@ function analyzePhrase(
       }
     }
   }
+
+  annotateClauseSyntax(segments);
 
   return {
     original: inputText,

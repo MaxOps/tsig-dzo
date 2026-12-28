@@ -1,4 +1,4 @@
-import type {MorphologyTag} from '../types';
+import type {AnalysisSegment, MorphologyTag, SyntaxHint} from '../types';
 
 export const ANALYZE_MAX_LOOKAHEAD = 8;
 
@@ -329,4 +329,193 @@ export function segmentClauseDP<T>(
     cursor = step.end;
   }
   return result;
+}
+
+const TRAILING_COMPOUND_ROLE_MAP: Readonly<Record<string, {role: SyntaxHint['role']; label: string}>> = {
+  gi: {role: 'modifier', label: 'Modifier'},
+  kyi: {role: 'modifier', label: 'Modifier'},
+  gyi: {role: 'modifier', label: 'Modifier'},
+  yi: {role: 'modifier', label: 'Modifier'},
+  gis: {role: 'agent', label: 'Agent / Means'},
+  kyis: {role: 'agent', label: 'Agent / Means'},
+  gyis: {role: 'agent', label: 'Agent / Means'},
+  yis: {role: 'agent', label: 'Agent / Means'},
+  la: {role: 'oblique', label: 'Object / Loc.'},
+  tu: {role: 'oblique', label: 'Object / Loc.'},
+  du: {role: 'oblique', label: 'Object / Loc.'},
+  ru: {role: 'oblique', label: 'Object / Loc.'},
+  su: {role: 'oblique', label: 'Object / Loc.'},
+  nas: {role: 'source', label: 'Source / From'},
+  las: {role: 'source', label: 'Source / From'},
+  ni: {role: 'topic', label: 'Topic'},
+};
+
+function isStandaloneParticleSegment(seg: AnalysisSegment): boolean {
+  if (seg.isPunctuation) return false;
+  if (seg.fusedSuffix) return false; // A fused word carries its own stem + particle
+  if (seg.wylie.includes(' ')) return false;
+  return Boolean(seg.morphology && seg.morphology.kind === 'particle');
+}
+
+function getTrailingCompoundHint(seg: AnalysisSegment): SyntaxHint | undefined {
+  if (!seg.wylie.includes(' ') || seg.fusedSuffix) return undefined;
+  const parts = seg.wylie.trim().toLowerCase().split(/\s+/);
+  if (parts.length < 2) return undefined;
+  const last = parts[parts.length - 1];
+  const hit = TRAILING_COMPOUND_ROLE_MAP[last];
+  if (!hit) return undefined;
+  return {role: hit.role, label: hit.label, confidence: 'likely'};
+}
+
+function annotateSingleClause(clause: AnalysisSegment[]): void {
+  if (clause.length === 0) return;
+
+  const findPrevContent = (idx: number): AnalysisSegment | null => {
+    for (let j = idx - 1; j >= 0; j--) {
+      const candidate = clause[j];
+      if (isStandaloneParticleSegment(candidate)) continue;
+      if (candidate.morphology?.kind === 'negation') continue;
+      return candidate;
+    }
+    return null;
+  };
+
+  // Pass 1: Fused particles and compounds that absorbed a trailing case particle
+  for (const seg of clause) {
+    if (seg.syntax || isStandaloneParticleSegment(seg)) continue;
+
+    if (seg.fusedSuffix && seg.morphology) {
+      switch (seg.morphology.role) {
+        case 'genitive':
+          seg.syntax = {role: 'modifier', label: 'Modifier', confidence: 'high'};
+          break;
+        case 'ergative':
+          seg.syntax = {role: 'agent', label: 'Agent / Means', confidence: 'high'};
+          break;
+        case 'locative':
+          seg.syntax = {role: 'oblique', label: 'Object / Loc.', confidence: 'likely'};
+          break;
+        case 'declarative':
+          seg.syntax = {role: 'predicate', label: 'Predicate', confidence: 'likely'};
+          break;
+        default:
+          break;
+      }
+      continue;
+    }
+
+    const trailingHint = getTrailingCompoundHint(seg);
+    if (trailingHint) {
+      seg.syntax = trailingHint;
+    }
+  }
+
+  // Pass 2: Standalone Classical Tibetan postpositional markers attach to preceding content head
+  for (let i = 0; i < clause.length; i++) {
+    const seg = clause[i];
+    if (!isStandaloneParticleSegment(seg) || !seg.morphology) continue;
+
+    const head = findPrevContent(i);
+    if (!head || head.syntax) continue;
+
+    switch (seg.morphology.role) {
+      case 'topic':
+        head.syntax = {role: 'topic', label: 'Topic', confidence: 'high'};
+        break;
+      case 'genitive':
+        head.syntax = {role: 'modifier', label: 'Modifier', confidence: 'high'};
+        break;
+      case 'ergative':
+        head.syntax = {role: 'agent', label: 'Agent / Means', confidence: 'high'};
+        break;
+      case 'locative':
+        head.syntax = {role: 'oblique', label: 'Object / Loc.', confidence: 'likely'};
+        break;
+      case 'ablative':
+        head.syntax = {
+          role: 'source',
+          label: 'Source / From',
+          confidence: seg.isDomainTerm ? 'tentative' : 'likely',
+        };
+        break;
+      case 'associative':
+        head.syntax = {role: 'coordinated', label: 'With / And', confidence: 'likely'};
+        break;
+      case 'converb':
+        head.syntax = {role: 'converb-verb', label: 'Clause verb', confidence: 'likely'};
+        break;
+      case 'declarative':
+        head.syntax = {role: 'predicate', label: 'Predicate', confidence: 'likely'};
+        break;
+      default:
+        break;
+    }
+  }
+
+  // Pass 3: Clause-final verb / predicate candidate (only for multi-segment clauses)
+  const contentIndices: number[] = [];
+  for (let i = 0; i < clause.length; i++) {
+    const seg = clause[i];
+    if (isStandaloneParticleSegment(seg)) continue;
+    contentIndices.push(i);
+  }
+
+  if (contentIndices.length >= 2) {
+    const lastIdx = contentIndices[contentIndices.length - 1];
+    const lastSeg = clause[lastIdx];
+    const hasPredicateAlready = clause.some(
+      (s) => s.syntax?.role === 'predicate' || s.syntax?.role === 'converb-verb'
+    );
+    if (!hasPredicateAlready && !lastSeg.syntax && lastSeg.morphology?.kind !== 'negation') {
+      const prev = lastIdx > 0 ? clause[lastIdx - 1] : null;
+      const precededByNegation = prev?.morphology?.kind === 'negation';
+      lastSeg.syntax = {
+        role: 'predicate',
+        label: 'Predicate',
+        confidence: precededByNegation ? 'likely' : 'tentative',
+      };
+    }
+
+    // Pass 4: Tentative unmarked Object / Absolutive between an Agent and a Predicate
+    const agentIdx = clause.findIndex((s) => s.syntax?.role === 'agent');
+    const predIdx = clause.findIndex((s) => s.syntax?.role === 'predicate');
+    if (agentIdx !== -1 && predIdx !== -1 && agentIdx < predIdx) {
+      for (let k = agentIdx + 1; k < predIdx; k++) {
+        const mid = clause[k];
+        if (isStandaloneParticleSegment(mid)) continue;
+        if (mid.syntax || mid.morphology?.kind === 'negation' || mid.morphology?.kind === 'nominalizer') {
+          continue;
+        }
+        // Only mark the immediate object headword (don't over-tag multiple unmarked nouns)
+        const nextIsGenitiveMod =
+          k + 1 < predIdx &&
+          clause[k + 1].morphology?.role === 'genitive';
+        if (nextIsGenitiveMod) continue;
+        mid.syntax = {role: 'object', label: 'Object', confidence: 'tentative'};
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * Adds conservative, rule-based Classical Tibetan syntactic role hints
+ * (topic, agent/means, modifier, oblique, source, object, clause verb, predicate)
+ * in-place across each punctuation-delimited clause.
+ */
+export function annotateClauseSyntax(segments: AnalysisSegment[]): void {
+  let clause: AnalysisSegment[] = [];
+  for (const seg of segments) {
+    if (seg.isPunctuation) {
+      if (clause.length > 0) {
+        annotateSingleClause(clause);
+        clause = [];
+      }
+      continue;
+    }
+    clause.push(seg);
+  }
+  if (clause.length > 0) {
+    annotateSingleClause(clause);
+  }
 }

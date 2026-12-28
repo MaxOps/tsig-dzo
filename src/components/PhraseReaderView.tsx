@@ -1560,6 +1560,29 @@ export function PhraseReaderView({
                       </span>
                     )}
                   </span>
+                  {selectedSegment.syntax && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        title={
+                          selectedSegment.syntax.confidence === 'high'
+                            ? 'Rule-based syntax role (high confidence from particle)'
+                            : selectedSegment.syntax.confidence === 'likely'
+                            ? 'Likely syntactic role (rule-based heuristic)'
+                            : 'Tentative syntactic hint (rule-based heuristic)'
+                        }
+                        className={
+                          selectedSegment.syntax.confidence === 'tentative'
+                            ? 'italic text-[#7C4A03]/75 dark:text-[#E5B567]/75'
+                            : 'font-medium text-[#7C4A03] dark:text-[#E5B567]'
+                        }
+                      >
+                        {selectedSegment.syntax.confidence === 'tentative'
+                          ? `${selectedSegment.syntax.label}?`
+                          : selectedSegment.syntax.label}
+                      </span>
+                    </>
+                  )}
                   {selectedSegment.morphology && (
                     <>
                       <span aria-hidden="true">·</span>

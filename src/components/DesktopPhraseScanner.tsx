@@ -17,6 +17,10 @@ import type {
 } from '../types';
 import {apiFetch} from '../lib/api';
 import {stripMarkupForExport} from '../lib/textParser';
+import {
+  buildPhraseRankingContext,
+  rankSegmentSenses,
+} from '../lib/contextRanking';
 import {RichDefinition} from './RichDefinition';
 
 type ScannerLexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'dm';
@@ -37,6 +41,7 @@ interface DesktopPhraseScannerProps {
 interface ScannerRow {
   id: string;
   seg: AnalysisSegment;
+  segIdx: number;
   isExact: boolean;
 }
 
@@ -169,6 +174,7 @@ export function DesktopPhraseScanner({
   onDeleteCustomEntry,
 }: DesktopPhraseScannerProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [rankingMode, setRankingMode] = useState<'contextual' | 'lexicon'>('contextual');
   const [entriesMap, setEntriesMap] = useState<Record<string, EntryDetail>>({});
   const [loadingKeys, setLoadingKeys] = useState<Set<string>>(() => new Set());
   const [errorKeys, setErrorKeys] = useState<Record<string, string>>({});
@@ -188,14 +194,19 @@ export function DesktopPhraseScanner({
     [analysis]
   );
 
+  const hasSyntaxHints = useMemo(
+    () => analysis.segments.some((s) => Boolean(s.syntax)),
+    [analysis]
+  );
+
   const rows = useMemo<ScannerRow[]>(() => {
     const list: ScannerRow[] = [];
     if (analysis.exactMatch && wordCount > 1) {
-      list.push({id: 'exact', seg: analysis.exactMatch, isExact: true});
+      list.push({id: 'exact', seg: analysis.exactMatch, segIdx: -1, isExact: true});
     }
     analysis.segments.forEach((seg, idx) => {
       if (seg.isPunctuation) return;
-      list.push({id: `seg-${idx}`, seg, isExact: false});
+      list.push({id: `seg-${idx}`, seg, segIdx: idx, isExact: false});
     });
     return list;
   }, [analysis, wordCount]);
@@ -357,17 +368,64 @@ export function DesktopPhraseScanner({
           </h2>
           <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
             {matchedCount} of {wordCount} {wordCount === 1 ? 'segment' : 'segments'} matched
+            {hasSyntaxHints && (
+              <span
+                title="Syntactic role labels are rule-based heuristics over Classical Tibetan particles and word order."
+                className="ml-2 text-[#7C4A03]/85 dark:text-[#E5B567]/85"
+              >
+                · Heuristic syntax hints
+              </span>
+            )}
           </span>
         </div>
-        {foundRowIds.length > 0 && (
-          <button
-            type="button"
-            onClick={handleToggleAll}
-            className="text-xs text-[#6E655D] dark:text-[#A8A095] hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
-          >
-            {allExpanded ? 'Collapse all' : 'Expand all'}
-          </button>
-        )}
+        <div className="flex items-center gap-4 text-xs">
+          {foundRowIds.length > 0 && (
+            <div
+              role="group"
+              aria-label="Definition ordering"
+              className="inline-flex items-center gap-1.5 text-[#6E655D] dark:text-[#A8A095]"
+            >
+              <button
+                type="button"
+                aria-pressed={rankingMode === 'contextual'}
+                title="Rank definitions using grammar slot, cross-lexicon agreement, and surrounding context"
+                onClick={() => setRankingMode('contextual')}
+                className={`transition-colors cursor-pointer ${
+                  rankingMode === 'contextual'
+                    ? 'font-medium text-[#1C1917] dark:text-[#F2EFE9] underline decoration-[#8B261D] dark:decoration-[#D97062] underline-offset-4'
+                    : 'hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
+                }`}
+              >
+                Contextual
+              </button>
+              <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">
+                /
+              </span>
+              <button
+                type="button"
+                aria-pressed={rankingMode === 'lexicon'}
+                title="Show definitions in original lexicon order"
+                onClick={() => setRankingMode('lexicon')}
+                className={`transition-colors cursor-pointer ${
+                  rankingMode === 'lexicon'
+                    ? 'font-medium text-[#1C1917] dark:text-[#F2EFE9] underline decoration-[#8B261D] dark:decoration-[#D97062] underline-offset-4'
+                    : 'hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
+                }`}
+              >
+                Lexicon
+              </button>
+            </div>
+          )}
+          {foundRowIds.length > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleAll}
+              className="text-xs text-[#6E655D] dark:text-[#A8A095] hover:text-[#8B261D] dark:hover:text-[#E28376] transition-colors cursor-pointer"
+            >
+              {allExpanded ? 'Collapse all' : 'Expand all'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Column Headers */}
@@ -389,6 +447,18 @@ export function DesktopPhraseScanner({
           const isExpanded = expandedIds.has(row.id);
           const sourceCodes = getSourceCodes(seg, activeSet);
           const firstDef = getFirstDefinition(seg, scoped, activeSet);
+          const rankedSenses =
+            scoped && rankingMode === 'contextual'
+              ? rankSegmentSenses(
+                  seg,
+                  scoped,
+                  buildPhraseRankingContext(analysis.segments, row.segIdx)
+                )
+              : [];
+          const topRanked = rankedSenses[0] ?? null;
+          const summaryDef = topRanked
+            ? {text: topRanked.displayText, isTibetanOnly: topRanked.isTibetanOnly}
+            : firstDef;
           const totalSenses = scoped ? getScopedTotalSenses(scoped) : 0;
           const extraCount = totalSenses > 1 ? totalSenses - 1 : 0;
           const sanskritList = scoped?.e84Sanskrit ?? [];
@@ -448,9 +518,35 @@ export function DesktopPhraseScanner({
                     </div>
                   )}
                   {(() => {
-                    const cues: Array<{text: string; className: string}> = [];
+                    const cues: Array<{
+                      key: string;
+                      text: string;
+                      className: string;
+                      title?: string;
+                    }> = [];
+                    if (seg.syntax) {
+                      const confTitle =
+                        seg.syntax.confidence === 'high'
+                          ? 'Rule-based syntax role (high confidence from particle)'
+                          : seg.syntax.confidence === 'likely'
+                          ? 'Likely syntactic role (rule-based heuristic)'
+                          : 'Tentative syntactic hint (rule-based heuristic)';
+                      cues.push({
+                        key: `syntax-${seg.syntax.role}`,
+                        text:
+                          seg.syntax.confidence === 'tentative'
+                            ? `${seg.syntax.label}?`
+                            : seg.syntax.label,
+                        className:
+                          seg.syntax.confidence === 'tentative'
+                            ? 'italic text-[#7C4A03]/75 dark:text-[#E5B567]/75'
+                            : 'font-medium text-[#7C4A03] dark:text-[#E5B567]',
+                        title: confTitle,
+                      });
+                    }
                     if (seg.morphology) {
                       cues.push({
+                        key: `morph-${seg.morphology.role}`,
                         text: seg.morphology.label,
                         className:
                           seg.morphology.kind === 'fused'
@@ -460,6 +556,7 @@ export function DesktopPhraseScanner({
                     }
                     if (seg.isCompound) {
                       cues.push({
+                        key: 'compound',
                         text: 'Compound',
                         className: 'text-[#6E655D] dark:text-[#A8A095]',
                       });
@@ -469,6 +566,7 @@ export function DesktopPhraseScanner({
                         ? `84000 ${seg.domainCategory}`
                         : 'Buddhist term';
                       cues.push({
+                        key: 'domain',
                         text: catLabel,
                         className: 'text-[#1E3A5F] dark:text-[#93B5E1]',
                       });
@@ -477,7 +575,7 @@ export function DesktopPhraseScanner({
                     return (
                       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-snug">
                         {cues.map((cue, cIdx) => (
-                          <span key={cue.text} className="inline-flex items-center gap-1.5">
+                          <span key={cue.key} className="inline-flex items-center gap-1.5">
                             {cIdx > 0 && (
                               <span
                                 aria-hidden="true"
@@ -486,7 +584,9 @@ export function DesktopPhraseScanner({
                                 ·
                               </span>
                             )}
-                            <span className={cue.className}>{cue.text}</span>
+                            <span title={cue.title} className={cue.className}>
+                              {cue.text}
+                            </span>
                           </span>
                         ))}
                       </div>
@@ -543,14 +643,32 @@ export function DesktopPhraseScanner({
                 <div className="flex items-start justify-between gap-4 min-w-0 pt-0.5">
                   {seg.found ? (
                     <>
-                      <div
-                        className={
-                          firstDef.isTibetanOnly
-                            ? 'font-tibetan text-[16px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9] line-clamp-2 min-w-0 flex-1'
-                            : 'text-[14.5px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9] line-clamp-2 min-w-0 flex-1'
-                        }
-                      >
-                        {firstDef.text || 'Loading definition…'}
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={
+                            summaryDef.isTibetanOnly
+                              ? 'font-tibetan text-[16px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9] line-clamp-2'
+                              : 'text-[14.5px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9] line-clamp-2'
+                          }
+                        >
+                          {summaryDef.text || 'Loading definition…'}
+                        </div>
+                        {rankingMode === 'contextual' &&
+                          topRanked &&
+                          rankedSenses.length > 1 &&
+                          topRanked.reasons.length > 0 && (
+                            <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10.5px] text-[#6E655D] dark:text-[#A8A095]">
+                              <span
+                                className={`font-medium ${SOURCE_CODE_CLASSES[topRanked.source]}`}
+                              >
+                                {SOURCE_ABBR[topRanked.source]}
+                              </span>
+                              <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">
+                                ·
+                              </span>
+                              <span>{topRanked.reasons.join(' · ')}</span>
+                            </div>
+                          )}
                       </div>
                       <button
                         type="button"
@@ -619,6 +737,71 @@ export function DesktopPhraseScanner({
 
                   {scoped && (
                     <>
+                      {rankingMode === 'contextual' && rankedSenses.length > 1 ? (
+                        <ol className="space-y-4">
+                          {rankedSenses.map((item, rIdx) => (
+                            <li
+                              key={item.id}
+                              className="grid grid-cols-[minmax(190px,240px)_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_minmax(0,1fr)] gap-x-6 items-start pt-3.5 border-t border-stone-200/70 dark:border-stone-800/70 first:pt-0 first:border-t-0"
+                            >
+                              <div className="pt-0.5 space-y-0.5">
+                                <div className="flex items-baseline gap-1.5 text-xs">
+                                  <span className="text-[#6E655D] dark:text-[#A8A095] tabular-nums w-4">
+                                    {rIdx + 1}.
+                                  </span>
+                                  <span
+                                    className={`font-medium ${SOURCE_CODE_CLASSES[item.source]}`}
+                                  >
+                                    {SOURCE_FULL[item.source]}
+                                  </span>
+                                </div>
+                                {(item.category || item.reasons.length > 0) && (
+                                  <div className="pl-[22px] text-[11px] text-[#6E655D] dark:text-[#A8A095]">
+                                    {[
+                                      item.category,
+                                      ...item.reasons,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 space-y-1">
+                                {item.source === 'tcm' ? (
+                                  <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] break-words">
+                                    {item.rawText}
+                                  </p>
+                                ) : item.source === 'dm' ? (
+                                  <p className="text-[15px] leading-[1.72] text-[#292524] dark:text-[#E7E2D9] whitespace-pre-wrap break-words">
+                                    {item.rawText}
+                                  </p>
+                                ) : (
+                                  <RichDefinition
+                                    text={item.rawText}
+                                    crossRefs={scoped.crossRefs}
+                                    scriptDisplay={scriptDisplay}
+                                    onSelectTerm={onOpenInDictionary}
+                                  />
+                                )}
+                                {item.source === '84000' &&
+                                  item.sourceUrl &&
+                                  /^https?:\/\//i.test(item.sourceUrl) && (
+                                    <a
+                                      href={item.sourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-xs text-[#1E3A5F] dark:text-[#93B5E1] hover:underline"
+                                    >
+                                      <span>Original glossary entry</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  )}
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <>
                       {/* Rangjung Yeshe */}
                       {scoped.inRy && scoped.ry.length > 0 && (
                         <div className="grid grid-cols-[minmax(190px,240px)_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_minmax(0,1fr)] gap-x-6 items-start">
@@ -792,6 +975,8 @@ export function DesktopPhraseScanner({
                             ))}
                           </div>
                         </div>
+                      )}
+                        </>
                       )}
 
                       {/* Footer action row inside expanded panel */}

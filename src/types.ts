@@ -130,6 +130,21 @@ export interface MorphologyTag {
   suffix?: string;
 }
 
+export interface SyntaxHint {
+  role:
+    | 'topic'
+    | 'agent'
+    | 'object'
+    | 'oblique'
+    | 'source'
+    | 'modifier'
+    | 'coordinated'
+    | 'predicate'
+    | 'converb-verb';
+  label: string;
+  confidence: 'high' | 'likely' | 'tentative';
+}
+
 export interface AnalysisSegment {
   text: string;
   wylie: string;
@@ -154,6 +169,7 @@ export interface AnalysisSegment {
   domainCategory?: string;
   sanskrit?: string;
   morphology?: MorphologyTag;
+  syntax?: SyntaxHint;
 }
 
 export interface AnalyzeResponse {

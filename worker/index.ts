@@ -10,6 +10,7 @@ import type {
 } from '../src/types';
 import {
   ANALYZE_MAX_LOOKAHEAD,
+  annotateClauseSyntax,
   getFusedCandidates,
   getStandaloneMorphology,
   segmentClauseDP,
@@ -1015,6 +1016,8 @@ async function handleAnalyze(
       }
     }
   }
+
+  annotateClauseSyntax(segments);
 
   return {
     original: inputText,

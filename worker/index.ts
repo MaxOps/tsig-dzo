@@ -18,6 +18,7 @@ import {
   segmentClauseDP,
   type DpMatchInfo,
 } from '../src/lib/tibetanAnalysis';
+import {applyTibetanGrammarRules} from '../src/lib/tibetanGrammar';
 import {formatVerbinatorPreview} from '../src/lib/verbinator';
 import {
   cleanWylieKey,
@@ -1000,6 +1001,7 @@ async function handleAnalyze(
     }
   }
 
+  applyTibetanGrammarRules(segments);
   annotateClauseSyntax(segments);
 
   return {

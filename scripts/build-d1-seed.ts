@@ -294,21 +294,25 @@ async function main() {
 
   const MAX_CHUNK_BYTES = 3.5 * 1024 * 1024; // ~3.5 MB per file for safe D1 upload
   const ROWS_PER_INSERT = 10;
+  const MAX_INSERT_BYTES = 64 * 1024;
+  const INSERT_PREFIX =
+    'INSERT INTO entries (id, wylie, wylie_lower, tibetan, letter, syllable_count, in_ry, in_iw, in_84000, in_tcm, in_verb, in_all, source_count, preview_ry, preview_iw, preview_84000, preview_tcm, preview_verb, ry_count, iw_count, e84_count, tcm_count, verb_count, ry_json, iw_json, e84_entries_json, e84_skt_json, e84_syn_json, tcm_json, verb_json, verb_info_json, verb_stem_json, ry_text, iw_text, e84_text, verb_text) VALUES\n';
+  const INSERT_SUFFIX = ';\n';
+  const INSERT_OVERHEAD = Buffer.byteLength(INSERT_PREFIX + INSERT_SUFFIX, 'utf8');
 
   let chunkIdx = 1;
   let chunkLines: string[] = [];
   let chunkBytes = 0;
   let batchValues: string[] = [];
+  let batchBytes = INSERT_OVERHEAD;
 
   const flushBatch = () => {
     if (batchValues.length === 0) return;
-    const stmt =
-      'INSERT INTO entries (id, wylie, wylie_lower, tibetan, letter, syllable_count, in_ry, in_iw, in_84000, in_tcm, in_verb, in_all, source_count, preview_ry, preview_iw, preview_84000, preview_tcm, preview_verb, ry_count, iw_count, e84_count, tcm_count, verb_count, ry_json, iw_json, e84_entries_json, e84_skt_json, e84_syn_json, tcm_json, verb_json, verb_info_json, verb_stem_json, ry_text, iw_text, e84_text, verb_text) VALUES\n' +
-      batchValues.join(',\n') +
-      ';\n';
+    const stmt = INSERT_PREFIX + batchValues.join(',\n') + INSERT_SUFFIX;
     chunkLines.push(stmt);
     chunkBytes += Buffer.byteLength(stmt, 'utf8');
     batchValues = [];
+    batchBytes = INSERT_OVERHEAD;
   };
 
   const flushChunk = () => {
@@ -435,7 +439,21 @@ async function main() {
     }
 
     const row = `(${id},${sqlString(rec.wylie)},${sqlString(rec.wylieLower)},${sqlString(tibetan)},${sqlString(letter)},${syllableCount},${inRy ? 1 : 0},${inIw ? 1 : 0},${in84000 ? 1 : 0},${inTcm ? 1 : 0},${inVerb ? 1 : 0},${inAll ? 1 : 0},${sourceCount},${sqlString(previewRy)},${sqlString(previewIw)},${sqlString(preview84000)},${sqlString(previewTcm)},${sqlString(previewVerb)},${rec.ry.length},${rec.iw.length},${e84Entries.length},${tcmEntries.length},${rec.verb.length},${sqlString(JSON.stringify(rec.ry))},${sqlString(JSON.stringify(rec.iw))},${sqlString(JSON.stringify(e84Entries))},${sqlString(JSON.stringify(e84Skt))},${sqlString(JSON.stringify(e84SynKeys))},${sqlString(JSON.stringify(tcmEntries))},${sqlString(JSON.stringify(rec.verb))},${sqlString(JSON.stringify(verbInfo))},${sqlString(JSON.stringify(verbStemInfo))},${sqlString(ryText)},${sqlString(iwText)},${sqlString(e84Text)},${sqlString(verbText)})`;
+    const rowBytes = Buffer.byteLength(row, 'utf8');
+    const separatorBytes = batchValues.length > 0 ? Buffer.byteLength(',\n', 'utf8') : 0;
+    if (rowBytes + INSERT_OVERHEAD > MAX_INSERT_BYTES) {
+      throw new Error(`Entry "${rec.wylie}" exceeds the D1 insert statement size limit.`);
+    }
+    if (
+      batchValues.length > 0 &&
+      (batchValues.length >= ROWS_PER_INSERT ||
+        batchBytes + separatorBytes + rowBytes > MAX_INSERT_BYTES)
+    ) {
+      flushBatch();
+    }
     batchValues.push(row);
+    batchBytes +=
+      (batchValues.length > 1 ? Buffer.byteLength(',\n', 'utf8') : 0) + rowBytes;
 
     if (batchValues.length >= ROWS_PER_INSERT) {
       flushBatch();

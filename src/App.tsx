@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {PanelLeft, Search, X} from 'lucide-react';
+import {Github, PanelLeft, Search, X} from 'lucide-react';
 import type {
   ActiveView,
   AuthStatus,
@@ -899,6 +899,17 @@ export default function App() {
             Copyright remains with respective authors and editors.
           </p>
           <div className="flex items-center gap-5 shrink-0">
+            <a
+              href="https://github.com/MaxOps/tsig-dzo"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Source on GitHub"
+              title="MaxOps/tsig-dzo on GitHub"
+              className="inline-flex items-center gap-1.5 hover:text-[#1C1917] dark:hover:text-[#F2EFE9] transition-colors"
+            >
+              <Github className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>GitHub</span>
+            </a>
             <button
               type="button"
               onClick={() => setActiveView('sources')}

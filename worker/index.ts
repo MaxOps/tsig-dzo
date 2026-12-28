@@ -198,7 +198,7 @@ function toWylieFromInput(input: string): string {
   if (!trimmed) return '';
   if (TIBETAN_REGEX.test(trimmed)) {
     try {
-      return cleanWylieKey(ewts.to_ewts(trimmed).replace(/\//g, ' ').replace(/\s+/g, ' '));
+      return cleanWylieKey(ewts.to_ewts(trimmed).replace(/[/_]+/g, ' ').replace(/\s+/g, ' '));
     } catch {
       return trimmed;
     }
@@ -704,8 +704,8 @@ async function handleAnalyze(
 }> {
   const isTibetanInput = TIBETAN_REGEX.test(inputText);
   const fullWylie = isTibetanInput
-    ? ewts.to_ewts(inputText).replace(/\u0F0B/g, ' ').replace(/\s+/g, ' ').trim()
-    : inputText.trim().replace(/\s+/g, ' ');
+    ? ewts.to_ewts(inputText).replace(/\u0F0B/g, ' ').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim()
+    : inputText.trim().replace(/_+/g, ' ').replace(/\s+/g, ' ');
 
   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
 

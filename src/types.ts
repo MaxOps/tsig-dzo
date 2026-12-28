@@ -204,6 +204,14 @@ export interface AnalysisSegment {
   morphology?: MorphologyTag;
   syntax?: SyntaxHint;
   verbInfo?: SegmentVerbInfo;
+  posCandidates?: Array<'verb' | 'noun' | 'pronoun' | 'particle' | 'negation' | 'nominalizer' | 'adverb' | 'unknown'>;
+  grammarAnalysis?: {
+    posCandidates: Array<'verb' | 'noun' | 'pronoun' | 'particle' | 'negation' | 'nominalizer' | 'adverb' | 'unknown'>;
+    selectedPos?: 'verb' | 'noun' | 'pronoun' | 'particle' | 'negation' | 'nominalizer' | 'adverb' | 'unknown';
+    grammaticalFunction?: string;
+    rule?: string;
+    confidence?: 'high' | 'likely' | 'tentative';
+  };
 }
 
 export interface AnalyzeResponse {

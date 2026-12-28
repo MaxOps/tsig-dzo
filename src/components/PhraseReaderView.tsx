@@ -1567,25 +1567,6 @@ export function PhraseReaderView({
                   </button>
                 );
               })}
-              {analysis.alternativeHeadwords && analysis.alternativeHeadwords.length > 0 && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2 pl-1 sm:basis-full sm:pl-0">
-                  <span className="text-[11px] font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
-                    Alternate phrase groupings
-                  </span>
-                  {analysis.alternativeHeadwords.map((seg, idx) => (
-                    <button
-                      key={`${seg.wylie}-${idx}`}
-                      type="button"
-                      onClick={() => handleSegmentClick(seg)}
-                      className="shrink-0 rounded border border-[#5B3E6B]/30 bg-[#5B3E6B]/5 px-2.5 py-1.5 text-xs text-[#5B3E6B] hover:bg-[#5B3E6B]/10 dark:border-[#C9A7DB]/30 dark:bg-[#C9A7DB]/5 dark:text-[#C9A7DB] dark:hover:bg-[#C9A7DB]/10"
-                    >
-                      {scriptDisplay !== 'tibetan' && seg.wylie}
-                      {scriptDisplay === 'both' && seg.tibetan && ' · '}
-                      {scriptDisplay !== 'wylie' && seg.tibetan}
-                    </button>
-                  ))}
-                </div>
-              )}
               <div aria-hidden="true" className="shrink-0 w-[calc(100%-120px)] sm:hidden" />
             </div>
           </section>

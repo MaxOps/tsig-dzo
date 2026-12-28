@@ -43,7 +43,6 @@ interface ScannerRow {
   seg: AnalysisSegment;
   segIdx: number;
   isExact: boolean;
-  isAlternative?: boolean;
 }
 
 const SOURCE_CODE_CLASSES: Record<ScannerLexiconId, string> = {
@@ -180,37 +179,6 @@ function getSourceCodes(
   return out;
 }
 
-function findAlternativeEndIndex(
-  alternative: AnalysisSegment,
-  segments: AnalysisSegment[]
-): number {
-  const phrase = alternative.wylie.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (phrase.length < 2) return -1;
-
-  const tokens: Array<{value: string; segmentIndex: number} | null> = [];
-  segments.forEach((segment, segmentIndex) => {
-    if (segment.isPunctuation) {
-      tokens.push(null);
-      return;
-    }
-    for (const value of segment.wylie.trim().toLowerCase().split(/\s+/).filter(Boolean)) {
-      tokens.push({value, segmentIndex});
-    }
-  });
-
-  for (let start = 0; start <= tokens.length - phrase.length; start++) {
-    let matches = true;
-    for (let offset = 0; offset < phrase.length; offset++) {
-      if (tokens[start + offset]?.value !== phrase[offset]) {
-        matches = false;
-        break;
-      }
-    }
-    if (matches) return tokens[start + phrase.length - 1]?.segmentIndex ?? -1;
-  }
-  return -1;
-}
-
 export function DesktopPhraseScanner({
   analysis,
   selectedDicts,
@@ -251,25 +219,6 @@ export function DesktopPhraseScanner({
 
   const rows = useMemo<ScannerRow[]>(() => {
     const list: ScannerRow[] = [];
-    const alternativesByEndIndex = new Map<number, ScannerRow[]>();
-    const unmatchedAlternatives: ScannerRow[] = [];
-    analysis.alternativeHeadwords?.forEach((seg, idx) => {
-      const row: ScannerRow = {
-        id: `alternative-${idx}`,
-        seg,
-        segIdx: -1,
-        isExact: false,
-        isAlternative: true,
-      };
-      const endIndex = findAlternativeEndIndex(seg, analysis.segments);
-      if (endIndex < 0) {
-        unmatchedAlternatives.push(row);
-        return;
-      }
-      const alternatives = alternativesByEndIndex.get(endIndex) ?? [];
-      alternatives.push(row);
-      alternativesByEndIndex.set(endIndex, alternatives);
-    });
 
     if (analysis.exactMatch && wordCount > 1) {
       list.push({id: 'exact', seg: analysis.exactMatch, segIdx: -1, isExact: true});
@@ -278,9 +227,7 @@ export function DesktopPhraseScanner({
       if (!seg.isPunctuation) {
         list.push({id: `seg-${idx}`, seg, segIdx: idx, isExact: false});
       }
-      list.push(...(alternativesByEndIndex.get(idx) ?? []));
     });
-    list.push(...unmatchedAlternatives);
     return list;
   }, [analysis, wordCount]);
 
@@ -564,11 +511,11 @@ export function DesktopPhraseScanner({
                       Exact phrase match
                     </div>
                   )}
-                  {isAlternative && (
+                  {/* {isAlternative && (
                     <div className="text-[10.5px] font-medium tracking-wide text-[#5B3E6B] dark:text-[#C9A7DB] mb-1">
                       Alternate phrase grouping
                     </div>
-                  )}
+                  )} */}
                   {scriptDisplay !== 'wylie' && seg.tibetan && (
                     <div className="font-tibetan text-[21px] leading-[1.4] text-[#1C1917] dark:text-[#F2EFE9] wrap-break-word">
                       {seg.tibetan}

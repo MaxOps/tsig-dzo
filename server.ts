@@ -1351,11 +1351,50 @@ function issueAdminToken(source: 'env' | 'claimed'): {token: string; expiresAt: 
   return {token: `${payloadB64}.${sig}`, expiresAt};
 }
 
-function verifyAdminHeader(
-  authHeader: string | undefined
+const ADMIN_COOKIE_NAME = 'tsig_admin_session';
+
+function parseCookieValue(cookieHeader: string | undefined, name: string): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key !== name) continue;
+    const rawVal = part.slice(eqIdx + 1).trim();
+    try {
+      return decodeURIComponent(rawVal);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function buildAdminCookieHeader(token: string, maxAgeSeconds: number): string {
+  return `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None; Partitioned`;
+}
+
+function isSameOriginOrCustomHeader(req: Request): boolean {
+  if (req.headers['x-requested-with']) return true;
+  const origin = req.headers.origin;
+  if (typeof origin !== 'string' || !origin) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const host = String(req.headers.host ?? '').trim().toLowerCase();
+    return Boolean(originHost && (originHost === forwardedHost || originHost === host));
+  } catch {
+    return false;
+  }
+}
+
+function verifyAdminTokenValue(
+  token: string
 ): {jti: string; exp: number; src: 'env' | 'claimed'} | null {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
   const dotIdx = token.indexOf('.');
   if (dotIdx <= 0) return null;
   const payloadB64 = token.slice(0, dotIdx);
@@ -1389,6 +1428,23 @@ function verifyAdminHeader(
   }
 }
 
+function verifyAdminRequest(
+  req: Request
+): {jti: string; exp: number; src: 'env' | 'claimed'; via: 'bearer' | 'cookie'} | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    const verified = verifyAdminTokenValue(token);
+    if (verified) return {...verified, via: 'bearer'};
+  }
+  const cookieToken = parseCookieValue(req.headers.cookie, ADMIN_COOKIE_NAME);
+  if (cookieToken) {
+    const verified = verifyAdminTokenValue(cookieToken);
+    if (verified) return {...verified, via: 'cookie'};
+  }
+  return null;
+}
+
 function checkLoginRateLimit(ip: string): boolean {
   const now = Date.now();
   const entry = loginAttempts.get(ip);
@@ -1412,10 +1468,15 @@ function clearLoginFailures(ip: string): void {
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  const verified = verifyAdminHeader(req.headers.authorization);
+  const verified = verifyAdminRequest(req);
   if (!verified) {
     res.setHeader('Cache-Control', 'no-store');
     res.status(401).json({error: 'Admin sign-in required.'});
+    return;
+  }
+  if (verified.via === 'cookie' && !isSameOriginOrCustomHeader(req)) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(403).json({error: 'Cross-site request blocked.'});
     return;
   }
   next();
@@ -1432,7 +1493,7 @@ async function startServer() {
   app.get('/api/auth/status', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const state = getAuthState();
-    const verified = verifyAdminHeader(req.headers.authorization);
+    const verified = verifyAdminRequest(req);
     res.json({
       configured: state.configured,
       needsSetup: state.needsSetup,
@@ -1470,7 +1531,8 @@ async function startServer() {
       });
       adminAuthRecord = record;
       const {token, expiresAt} = issueAdminToken('claimed');
-      res.status(201).json({token, expiresAt, source: 'claimed'});
+      res.setHeader('Set-Cookie', buildAdminCookieHeader(token, Math.floor(SESSION_TTL_MS / 1000)));
+      res.status(201).json({expiresAt, source: 'claimed'});
     } catch (err) {
       const code = (err as NodeJS.ErrnoException)?.code;
       if (code === 'EEXIST') {
@@ -1517,15 +1579,21 @@ async function startServer() {
     }
     clearLoginFailures(ip);
     const {token, expiresAt} = issueAdminToken(source);
-    res.json({token, expiresAt, source});
+    res.setHeader('Set-Cookie', buildAdminCookieHeader(token, Math.floor(SESSION_TTL_MS / 1000)));
+    res.json({expiresAt, source});
   });
 
   app.post('/api/auth/logout', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const verified = verifyAdminHeader(req.headers.authorization);
+    const verified = verifyAdminRequest(req);
+    if (verified?.via === 'cookie' && !isSameOriginOrCustomHeader(req)) {
+      res.status(403).json({error: 'Cross-site request blocked.'});
+      return;
+    }
     if (verified) {
       revokedTokenIds.set(verified.jti, verified.exp);
     }
+    res.setHeader('Set-Cookie', buildAdminCookieHeader('', 0));
     res.json({ok: true});
   });
 

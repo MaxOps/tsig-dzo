@@ -1,7 +1,7 @@
 import {useEffect, useState, type FormEvent} from 'react';
 import {Loader2, Lock, LogOut, ShieldCheck, X} from 'lucide-react';
 import type {AuthStatus} from '../types';
-import {apiFetch, setAdminToken} from '../lib/api';
+import {apiFetch} from '../lib/api';
 
 interface AdminAuthModalProps {
   open: boolean;
@@ -64,14 +64,12 @@ export function AdminAuthModal({
       });
       const data = (await resp.json().catch(() => ({}))) as {
         error?: string;
-        token?: string;
         source?: 'env' | 'claimed';
       };
-      if (!resp.ok || !data.token) {
+      if (!resp.ok) {
         setError(data.error || 'Could not complete admin setup.');
         return;
       }
-      setAdminToken(data.token);
       onAuthChange({
         configured: true,
         needsSetup: false,
@@ -103,14 +101,12 @@ export function AdminAuthModal({
       });
       const data = (await resp.json().catch(() => ({}))) as {
         error?: string;
-        token?: string;
         source?: 'env' | 'claimed';
       };
-      if (!resp.ok || !data.token) {
+      if (!resp.ok) {
         setError(data.error || 'Invalid admin password.');
         return;
       }
-      setAdminToken(data.token);
       onAuthChange({
         configured: true,
         needsSetup: false,
@@ -133,7 +129,6 @@ export function AdminAuthModal({
     } catch {
       // Clear local memory session regardless
     } finally {
-      setAdminToken(null);
       onAuthChange({
         configured: status.configured,
         needsSetup: status.needsSetup,

@@ -1080,10 +1080,47 @@ async function issueWorkerAdminToken(
   return {token: `${payloadB64}.${sigB64}`, expiresAt};
 }
 
-async function verifyWorkerAdminRequest(request: Request, env: Env): Promise<boolean> {
-  const authHeader = request.headers.get('Authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
-  const token = authHeader.slice(7).trim();
+const ADMIN_COOKIE_NAME = 'tsig_admin_session';
+
+function parseCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    if (part.slice(0, eqIdx).trim() !== name) continue;
+    const rawVal = part.slice(eqIdx + 1).trim();
+    try {
+      return decodeURIComponent(rawVal);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function buildAdminCookieHeader(token: string, maxAgeSeconds: number): string {
+  return `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None; Partitioned`;
+}
+
+function isSameOriginOrCustomHeader(request: Request): boolean {
+  if (request.headers.get('X-Requested-With')) return true;
+  const origin = request.headers.get('Origin');
+  if (!origin) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const forwardedHost = (request.headers.get('X-Forwarded-Host') ?? '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const host = (request.headers.get('Host') ?? '').trim().toLowerCase();
+    return Boolean(originHost && (originHost === forwardedHost || originHost === host));
+  } catch {
+    return false;
+  }
+}
+
+async function verifyWorkerAdminTokenValue(token: string, env: Env): Promise<boolean> {
   const dotIdx = token.indexOf('.');
   if (dotIdx <= 0) return false;
   const payloadB64 = token.slice(0, dotIdx);
@@ -1117,6 +1154,35 @@ async function verifyWorkerAdminRequest(request: Request, env: Env): Promise<boo
   }
 }
 
+async function verifyWorkerAdminRequest(
+  request: Request,
+  env: Env
+): Promise<'bearer' | 'cookie' | null> {
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (await verifyWorkerAdminTokenValue(token, env)) return 'bearer';
+  }
+  const cookieToken = parseCookieValue(request.headers.get('Cookie'), ADMIN_COOKIE_NAME);
+  if (cookieToken && (await verifyWorkerAdminTokenValue(cookieToken, env))) return 'cookie';
+  return null;
+}
+
+async function authorizeWorkerMutation(request: Request, env: Env): Promise<Response | null> {
+  const via = await verifyWorkerAdminRequest(request, env);
+  if (!via) {
+    return jsonResponse({error: 'Admin sign-in required.'}, 401, {
+      'Cache-Control': 'no-store',
+    });
+  }
+  if (via === 'cookie' && !isSameOriginOrCustomHeader(request)) {
+    return jsonResponse({error: 'Cross-site request blocked.'}, 403, {
+      'Cache-Control': 'no-store',
+    });
+  }
+  return null;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -1129,12 +1195,12 @@ export default {
     try {
       if (pathname === '/api/auth/status' && request.method === 'GET') {
         const state = await getWorkerAuthState(env);
-        const authenticated = await verifyWorkerAdminRequest(request, env);
+        const via = await verifyWorkerAdminRequest(request, env);
         return jsonResponse(
           {
             configured: state.configured,
             needsSetup: state.needsSetup,
-            authenticated,
+            authenticated: Boolean(via),
             source: state.source,
           },
           200,
@@ -1191,8 +1257,9 @@ export default {
           });
         }
         const {token, expiresAt} = await issueWorkerAdminToken(env, 'claimed');
-        return jsonResponse({token, expiresAt, source: 'claimed'}, 201, {
+        return jsonResponse({expiresAt, source: 'claimed'}, 201, {
           'Cache-Control': 'no-store',
+          'Set-Cookie': buildAdminCookieHeader(token, Math.floor(ADMIN_SESSION_TTL_MS / 1000)),
         });
       }
 
@@ -1247,15 +1314,26 @@ export default {
           });
         }
         const {token, expiresAt} = await issueWorkerAdminToken(env, source);
-        return jsonResponse({token, expiresAt, source}, 200, {'Cache-Control': 'no-store'});
+        return jsonResponse({expiresAt, source}, 200, {
+          'Cache-Control': 'no-store',
+          'Set-Cookie': buildAdminCookieHeader(token, Math.floor(ADMIN_SESSION_TTL_MS / 1000)),
+        });
       }
 
       if (pathname === '/api/auth/logout' && request.method === 'POST') {
-        const authenticated = await verifyWorkerAdminRequest(request, env);
-        if (authenticated) {
+        const via = await verifyWorkerAdminRequest(request, env);
+        if (via === 'cookie' && !isSameOriginOrCustomHeader(request)) {
+          return jsonResponse({error: 'Cross-site request blocked.'}, 403, {
+            'Cache-Control': 'no-store',
+          });
+        }
+        if (via) {
           await bumpSessionEpoch(env.DB);
         }
-        return jsonResponse({ok: true}, 200, {'Cache-Control': 'no-store'});
+        return jsonResponse({ok: true}, 200, {
+          'Cache-Control': 'no-store',
+          'Set-Cookie': buildAdminCookieHeader('', 0),
+        });
       }
 
       if (pathname === '/api/meta') {
@@ -1293,11 +1371,8 @@ export default {
         }
 
         if (request.method === 'POST') {
-          if (!(await verifyWorkerAdminRequest(request, env))) {
-            return jsonResponse({error: 'Admin sign-in required.'}, 401, {
-              'Cache-Control': 'no-store',
-            });
-          }
+          const authError = await authorizeWorkerMutation(request, env);
+          if (authError) return authError;
           let body: {wylie?: unknown; definition?: unknown} = {};
           try {
             body = (await request.json()) as {wylie?: unknown; definition?: unknown};
@@ -1398,11 +1473,8 @@ export default {
         }
 
         if (request.method === 'DELETE') {
-          if (!(await verifyWorkerAdminRequest(request, env))) {
-            return jsonResponse({error: 'Admin sign-in required.'}, 401, {
-              'Cache-Control': 'no-store',
-            });
-          }
+          const authError = await authorizeWorkerMutation(request, env);
+          if (authError) return authError;
           const rawWylie = (searchParams.get('wylie') ?? '').trim();
           if (!rawWylie) {
             return jsonResponse({error: 'Missing wylie query parameter.'}, 400);

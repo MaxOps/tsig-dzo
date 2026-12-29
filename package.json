@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "node server.ts",
-    "build": "vite build",
+    "start": "node server.js",
+    "build": "vite build && npm run build:server",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
@@ -14,7 +14,8 @@
     "cf:seed:local": "node scripts/seed-d1.mjs local",
     "cf:seed:remote": "node scripts/seed-d1.mjs remote",
     "cf:dev": "npm run build && npx wrangler dev",
-    "cf:deploy": "npm run build && npx wrangler deploy"
+    "cf:deploy": "npm run build && npx wrangler deploy",
+    "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

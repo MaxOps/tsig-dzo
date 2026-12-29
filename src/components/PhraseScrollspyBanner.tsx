@@ -94,12 +94,12 @@ export function PhraseScrollspyBanner({
           : '-translate-y-full pointer-events-none'
       }`}
     >
-      <div className="mx-auto max-h-24 max-w-6xl overflow-y-auto px-6 pb-2.5 pt-4 text-center">
+      <div className="mx-auto max-h-24 max-w-6xl overflow-y-auto px-6 pb-1.5 pt-4">
         <p
           className={
             scriptDisplay === 'wylie'
               ? 'text-xs tracking-wide'
-              : 'font-tibetan text-[16px] leading-normal tracking-wide sm:text-[17px]'
+              : 'font-tibetan text-[16px] leading-normal tracking-wide sm:text-[16px]'
           }
         >
           {renderedSegments.map(({idx, seg, display}) => {
@@ -124,9 +124,9 @@ export function PhraseScrollspyBanner({
                 onClick={() => onSelectSegment?.(seg, idx)}
                 title={seg.wylie}
                 aria-current={isActive ? 'true' : undefined}
-                className={`inline cursor-pointer border-0 bg-transparent p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500 ${
+                className={`inline cursor-pointer border-0 bg-transparent p-0 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500 ${
                   isActive
-                    ? 'text-[#1C1917] dark:text-[#F2EFE9]'
+                    ? 'bg-[linear-gradient(180deg,rgba(255,255,255,0)_68%,rgba(255,208,0,0.5)_68%)] text-[#1C1917] dark:text-[#F2EFE9]'
                     : 'text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300'
                 }`}
               >

@@ -238,16 +238,6 @@ function contentBefore(items: AnalysisSegment[], index: number): AnalysisSegment
   return undefined;
 }
 
-function contentAfter(items: AnalysisSegment[], index: number): AnalysisSegment | undefined {
-  for (let i = index + 1; i < items.length; i++) {
-    const item = items[i];
-    const pos = item.posCandidates?.[0];
-    if (item.isPunctuation || pos === 'particle' || pos === 'negation' || pos === 'nominalizer') continue;
-    return item;
-  }
-  return undefined;
-}
-
 function isVerb(segment: AnalysisSegment | undefined): boolean {
   return Boolean(segment && (segment.verbInfo || segment.inVerb || segment.posCandidates?.includes('verb')));
 }
@@ -278,9 +268,6 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
       const segment = clause[index];
       const key = norm(segment.wylie);
       const prev = contentBefore(clause, index);
-      const next = contentAfter(clause, index);
-      const prevKey = norm(prev?.wylie);
-      const nextKey = norm(next?.wylie);
       const immediatePrevKey = norm(clause[index - 1]?.wylie);
       const immediateNextKey = norm(clause[index + 1]?.wylie);
       const prevIsVerb = isVerb(prev);
@@ -371,7 +358,6 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
       }
       if (NEGATION.has(key)) {
         const following = clause[index + 1];
-        const followingKey = norm(following?.wylie);
         const tense = key === 'ma' ? 'past or imperative predicate' : 'present or future predicate';
         setAnalysis(segment, ['negation'], `negation before ${tense}`, 'ma-mi-tense-selection', 'likely');
         if (following && (following.inVerb || following.verbInfo)) {
@@ -383,7 +369,6 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
             confidence: 'likely',
           };
         }
-        void followingKey;
         continue;
       }
 

@@ -1,0 +1,173 @@
+--- a/server.ts
++++ b/server.ts
+@@ -13,6 +13,7 @@
+   type DpMatchInfo,
+ } from './src/lib/tibetanAnalysis.ts';
+ import {applyTibetanGrammarRules} from './src/lib/tibetanGrammar.ts';
++import {isActibSegmenterEnabled, segmentWithActib} from './src/lib/actibSegment.ts';
+ import {
+   buildVerbinatorStemIndex,
+   formatVerbinatorPreview,
+@@ -1041,7 +1042,8 @@
+ 
+ function analyzePhrase(
+   inputText: string,
+-  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm', 'verb', 'dm'])
++  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm', 'verb', 'dm']),
++  options: {segmenter?: 'dp' | 'actib'; actibTokens?: Array<{text: string; wylie: string; is_punct?: boolean}>} = {}
+ ): {
+   original: string;
+   normalizedWylie: string;
+@@ -1225,6 +1227,97 @@
+     if (exactMatch) break;
+   }
+ 
++
++  // Optional ACTib/Botok cuts: use precomputed tokens instead of DP over syllables
++  if (options.segmenter === 'actib' && options.actibTokens && options.actibTokens.length > 0) {
++    const segments: AnalysisSegment[] = [];
++    const alternativeHeadwords: AnalysisSegment[] = [];
++    for (const tok of options.actibTokens) {
++      const surface = (tok.wylie || tok.text || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
++      if (!surface) continue;
++      if (tok.is_punct || /^(\/\/|\/|[;,.:!?()[\]]+)$/.test(surface) || /^[\u0F0D\u0F0E\u0F0F\u0F10\u0F11\u0F14\s]+$/.test(tok.text || '')) {
++        segments.push({
++          text: tok.text || surface,
++          wylie: surface,
++          tibetan: tok.text && /[\u0F00-\u0FFF]/.test(tok.text) ? tok.text : toTibetan(surface),
++          isPunctuation: true,
++          found: false,
++          inRy: false,
++          inIw: false,
++          in84000: false,
++          inTcm: false,
++          inAll: false,
++          ryPreview: '',
++          iwPreview: '',
++          e84Preview: '',
++          tcmPreview: '',
++        });
++        continue;
++      }
++      const hit = lookupForDp(surface);
++      if (hit) {
++        segments.push(
++          hit.payload.kind === 'record'
++            ? toMatchedSegment(hit.payload.rec, surface)
++            : toDmMatchedSegment(hit.payload.dm, surface)
++        );
++        continue;
++      }
++      let fusedHit = false;
++      for (const fused of getFusedCandidates(surface)) {
++        const stemHit = lookupForDp(fused.stem);
++        if (stemHit) {
++          segments.push(
++            stemHit.payload.kind === 'record'
++              ? toMatchedSegment(stemHit.payload.rec, surface, {
++                  fusedSuffix: fused.suffix,
++                  morphology: fused.morphology,
++                })
++              : toDmMatchedSegment(stemHit.payload.dm, surface, {
++                  fusedSuffix: fused.suffix,
++                  morphology: fused.morphology,
++                })
++          );
++          fusedHit = true;
++          break;
++        }
++      }
++      if (fusedHit) continue;
++      segments.push({
++        text: surface,
++        wylie: surface,
++        tibetan: toTibetan(surface),
++        isPunctuation: false,
++        found: false,
++        inRy: false,
++        inIw: false,
++        in84000: false,
++        inTcm: false,
++        inDm: false,
++        inAll: false,
++        ryPreview: '',
++        iwPreview: '',
++        e84Preview: '',
++        tcmPreview: '',
++        dmPreview: '',
++        ...(getStandaloneMorphology(surface) ? {morphology: getStandaloneMorphology(surface)} : {}),
++      });
++    }
++    applyTibetanGrammarRules(segments);
++    annotateClauseSyntax(segments);
++    return {
++      original: inputText,
++      normalizedWylie: fullWylie,
++      fullTibetan: isTibetanInput ? inputText : toTibetan(fullWylie),
++      isTibetanInput,
++      exactMatch,
++      segments,
++      alternativeHeadwords,
++      segmenter: 'actib' as const,
++    };
++  }
++
++
+   const clauseParts = fullWylie.split(/(\/\/|\/|[;,.:!?()[\]]+)/);
+   const segments: AnalysisSegment[] = [];
+   const alternativeHeadwords: AnalysisSegment[] = [];
+@@ -2076,7 +2169,7 @@
+     });
+   });
+ 
+-  app.get('/api/analyze', (req, res) => {
++  app.get('/api/analyze', async (req, res) => {
+     const text = String(req.query.text ?? '').trim();
+     if (!text) {
+       res.json({
+@@ -2094,7 +2187,44 @@
+       return;
+     }
+     const sources = parseActiveDicts(String(req.query.dicts ?? ''));
+-    res.json(analyzePhrase(text, sources));
++    const wantActib = isActibSegmenterEnabled(String(req.query.segmenter ?? ''));
++    if (wantActib) {
++      try {
++        const actib = await segmentWithActib(text, {splitAffixes: true});
++        if (actib.ok && actib.tokens && actib.tokens.length > 0) {
++          res.json(
++            analyzePhrase(text, sources, {
++              segmenter: 'actib',
++              actibTokens: actib.tokens.map((t) => ({
++                text: t.text,
++                wylie: t.wylie,
++                is_punct: t.is_punct,
++              })),
++            })
++          );
++          return;
++        }
++        // Fall back to DP if actib unavailable
++        const fallback = analyzePhrase(text, sources);
++        res.json({
++          ...fallback,
++          segmenter: 'dp',
++          segmenterFallback: true,
++          segmenterError: actib.error || 'actib returned no tokens',
++        });
++        return;
++      } catch (err) {
++        const fallback = analyzePhrase(text, sources);
++        res.json({
++          ...fallback,
++          segmenter: 'dp',
++          segmenterFallback: true,
++          segmenterError: err instanceof Error ? err.message : String(err),
++        });
++        return;
++      }
++    }
++    res.json({...analyzePhrase(text, sources), segmenter: 'dp'});
+   });
+ 
+   app.post('/api/explain', async (req, res) => {

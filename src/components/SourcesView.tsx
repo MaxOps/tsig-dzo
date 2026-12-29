@@ -172,6 +172,34 @@ export function SourcesView({meta}: SourcesViewProps) {
         </section>
       </div>
 
+      {/* Segmentation & Grammar Attribution */}
+      <section className="mb-12 pt-8 border-t border-stone-200 dark:border-stone-800">
+        <h2 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-[#F2EFE9] mb-3">
+          Segmentation &amp; grammatical annotation
+        </h2>
+        <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#C8C0B4] mb-3">
+          The rule-based Tibetan segmentation and grammatical analysis in Phrase Reader is
+          informed by the ACTIB (Automatic Classical Tibetan) project, including its published
+          annotation conventions and corpus resources. Credit and thanks to Marieke Meelen and
+          the ACTIB contributors for making this work and its research materials available.
+        </p>
+        <p className="text-sm leading-relaxed text-[#44403C] dark:text-[#C8C0B4] mb-3">
+          <a
+            href="https://github.com/mariekemeelen/actib"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 decoration-stone-400 hover:text-[#1C1917] dark:hover:text-[#F2EFE9]"
+          >
+            ACTIB project repository
+          </a>
+        </p>
+        <p className="text-xs leading-relaxed text-[#6E655D] dark:text-[#A8A095]">
+          Tsig Dzöd&apos;s ACTIB-inspired rule layer is an independent implementation of selected
+          published conventions. It does not reproduce the complete ACTIB pipeline or include
+          the full annotated corpus as a runtime dataset.
+        </p>
+      </section>
+
       {/* Notation Guide & Open Source Credit */}
       <section className="pt-8 border-t border-stone-200 dark:border-stone-800 grid grid-cols-1 md:grid-cols-2 gap-10">
         <div>

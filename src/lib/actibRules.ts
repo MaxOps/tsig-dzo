@@ -12,7 +12,7 @@
  * are curated from the published annotation rules; open-class headwords are
  * resolved against the application's existing D1 dictionaries.
  */
-import type {AnalysisSegment, MorphologyTag} from '../types';
+import type {AnalysisSegment} from '../types';
 import {
   ANALYZE_MAX_LOOKAHEAD,
   segmentClauseDP,
@@ -21,7 +21,7 @@ import {
 } from './tibetanAnalysis';
 
 const norm = (value: string | undefined): string =>
-  (value ?? '').trim().toLowerCase().replace(/_/g, ' ').replace(/\\s+/g, ' ');
+  (value ?? '').trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ');
 
 const CASE_PARTICLES = new Set([
   'kyi', 'gyi', 'gi', 'yi', "'i", 'kyis', 'gyis', 'gis', 'yis', 's',
@@ -115,7 +115,7 @@ const RELATOR_NOUNS: Readonly<Record<string, string>> = {
   steng: 'on; above',
   ched: 'for the sake of',
   skabs: 'on the occasion of; when',
-  mtha': 'the end or limit of',
+  "mtha'": 'the end or limit of',
   sgo: 'by way of; by means of',
   don: 'for the purpose of',
   ngang: 'in the state of; while',

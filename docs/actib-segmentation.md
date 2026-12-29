@@ -1,66 +1,54 @@
-# ACTib / Botok segmentation (optional)
+# Deterministic ACTIB-inspired segmentation
 
-tsig-dzo’s default phrase analyzer uses **dynamic programming** against the loaded dictionaries (up to 8 syllables per compound), then applies the local grammar rules.
+`segmenter=actib` selects a deterministic TypeScript implementation of the published Classical Tibetan segmentation conventions. It is available in both the Express server and Cloudflare Worker.
 
-This branch adds an optional second path that cuts words the same way **ACTib** does — with **Botok** (Esukhia / OpenPecha), the lexicon tokenizer used by [mariekemeelen/actib](https://github.com/mariekemeelen/actib).
+## What it does
 
-## Why
+1. Normalizes Tibetan Unicode to Wylie using the existing EWTS converter.
+2. Uses the active Tsig Dzöd dictionary headwords (including Verbinator and user-added entries where enabled) as the open-class lexical inventory.
+3. Uses dynamic programming to select multi-syllable lexical units, but prevents a candidate from swallowing internal closed-class boundaries such as genitive, agentive, locative, converb, topic, and nominalizer forms.
+4. Preserves recognized lexicalized function-word expressions such as `rab tu`, `shin tu`, `de nas`, `gal te`, and `de bzhin du`.
+5. Applies deterministic contextual grammar rules and then the existing syntax annotation.
 
-- DP cuts optimise for *dictionary headword coverage*.
-- Botok/ACTib cuts follow classical word-segmentation conventions (including particle splits when `--split-affixes` is on).
-- You can compare both on the same passage without replacing the existing analyzer.
+The implementation is intentionally model-free: no Python process, Botok installation, neural weights, external segmentation service, or `ACTIB_URL` binding is required.
 
-## Requirements (Express / local server only)
-
-```bash
-pip install botok pyewts
-```
-
-Cloudflare Workers **cannot** run this path (no Python). Use the Express server (`npm run dev` / `npm start`).
-
-## Usage
-
-### API
+## API
 
 ```
 GET /api/analyze?text=...&dicts=all&segmenter=actib
 ```
 
-| `segmenter` | Behaviour |
-|-------------|-----------|
-| omitted / `dp` | Default dynamic-programming segmentation |
-| `actib` or `botok` | Botok/ACTib word cuts, then same lexicon lookup + grammar rules |
+- omitted or `segmenter=dp`: existing dictionary-coverage DP segmenter and grammar layer.
+- `segmenter=actib`: dictionary-backed segmentation with published ACTIB/annotation-manual boundary conventions and the extended rule layer.
 
-Response includes `segmenter: "actib"` when that path was used, and falls back to DP with `segmenterFallback: true` if Python/botok is missing.
+The response includes `segmenter: "actib"` when this path is selected. If the client omits `segmenter`, Express can default to this path with `ACTIB_SEGMENTER=1`; Workers use the explicit query parameter.
 
-### Environment
+## Lexical data
 
-```bash
-# Always prefer actib when segmenter is not specified
-export ACTIB_SEGMENTER=1
+The ACTIB project publishes annotated corpus material and lexical conventions, but its full corpus lexicon is not bundled as a standalone runtime package in this application. The rule path therefore uses:
 
-# Optional: Python binary
-export ACTIB_PYTHON=python3
-```
+- Existing Tsig Dzöd dictionaries and Verbinator data for open-class lexical headwords and verb evidence.
+- Closed-class inventories and contextual rules informed by the published Classical Tibetan Annotation Manual Part II and the documented ACTIB/Mitra rule layer.
+- The ACTIB lexical categories (pronouns, adverbs, quantifiers, relator nouns, and verb forms) where they are available in the published rule resources.
 
-### CLI smoke test
+This keeps lexical matching traceable to the selected dictionary sources instead of silently adding unversioned corpus data. The implementation does not claim to reproduce the complete ACTIB corpus tagger or its original MBT pipeline.
 
-```bash
-python scripts/actib_segment.py --text "བཅོམ་ལདན་འདས་ཀྱིས་བཀའ་སྚལ་པ།"
-```
+## Implemented rule families
 
-## Pipeline
+- Lexical-lexeme boundaries: keep dictionary compounds intact while separating grammatical particles and clitics.
+- Case particle versus converb: the 13 documented morpheme groups are interpreted using the preceding token's verbal evidence.
+- Fused forms: demonstrative plus case endings and fused genitive, agentive, terminative, additive, question, and final particles.
+- Pronouns, demonstratives, focus and topic particles, question/final particles, quotatives, and imperatives.
+- Contextual disambiguations: `de` as semi-final only after a d-final form; `su` as terminative after an s-final form; `gyis` before `shig` as the imperative of `bgyid`.
+- Negation and verbal nominalizers, relator nouns, special verbs, and adverbial expressions.
 
-1. `scripts/actib_segment.py` → Botok tokens (Unicode + Wylie per token)
-2. Express `analyzePhrase(..., { segmenter: 'actib' })` looks up each token in the same lexicon index as DP
-3. `applyTibetanGrammarRules` + `annotateClauseSyntax` run unchanged
+Rules record a grammatical function, rule identifier, and confidence on the relevant analysis segment. Ambiguous cases remain tentative rather than being treated as certain.
 
-## Full ACTib POS pipeline
+## Sources and attribution
 
-Word segmentation here is **Botok-only**. For ACTib’s full Memory-Based Tagger POS stack, clone [mariekemeelen/actib](https://github.com/mariekemeelen/actib) and run `pos-directory.py` on your texts; that is outside the dictionary workbench process.
+- Faggionato, Christian, Marieke Meelen & Nathan Hill (2023), *Classical Tibetan Annotation Manual Part II: Segmentation & POS tagging*, Zenodo, DOI [10.5281/zenodo.7880130](https://doi.org/10.5281/zenodo.7880130), CC BY 4.0.
+- Garrett, Edward & Nathan Hill (2017), *A rule-based Tibetan part-of-speech tagger for the creation of gold-standard training data*, Zenodo, DOI [10.5281/zenodo.574882](https://doi.org/10.5281/zenodo.574882), CC BY 4.0.
+- [ACTib: Annotated Corpus of Classical Tibetan](https://github.com/mariekemeelen/actib).
+- [dharmamitra/mitra-bo-zh-tagger](https://github.com/dharmamitra/mitra-bo-zh-tagger), used as an implementation reference for the published rule families.
 
-## Credits
-
-- Botok — Esukhia / OpenPecha  
-- ACTib pipeline conventions — Meelen, Hill, Faggionato et al.  
-- Classical Tibetan Annotation Manual Part II (Zenodo)
+This is an independent TypeScript implementation of selected published conventions. It does not vendor the Mitra model or claim full output equivalence with ACTIB's corpus pipeline.

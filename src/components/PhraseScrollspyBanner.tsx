@@ -88,18 +88,18 @@ export function PhraseScrollspyBanner({
       ref={bannerRef}
       aria-label="Phrase scrollspy"
       aria-hidden={!visible}
-      className={`fixed inset-x-0 top-0 z-30 hidden border-b border-stone-200 bg-white transition-transform duration-200 ease-out md:block dark:border-stone-800 dark:bg-stone-950 ${
+      className={`fixed inset-x-0 top-0 z-30 hidden border-b border-stone-200 bg-white transition-transform duration-300 ease-in-out motion-reduce:transition-none md:block dark:border-stone-800 dark:bg-stone-950 ${
         visible
           ? 'translate-y-0'
           : '-translate-y-full pointer-events-none'
       }`}
     >
-      <div className="mx-auto max-h-24 max-w-6xl overflow-y-auto px-6 py-2.5 text-center">
+      <div className="mx-auto max-h-24 max-w-6xl overflow-y-auto px-6 pb-2.5 pt-4 text-center">
         <p
           className={
             scriptDisplay === 'wylie'
-              ? 'text-sm'
-              : 'font-tibetan text-lg sm:text-[19px]'
+              ? 'text-xs tracking-wide'
+              : 'font-tibetan text-[16px] leading-normal tracking-wide sm:text-[17px]'
           }
         >
           {renderedSegments.map(({idx, seg, display}) => {
@@ -126,8 +126,8 @@ export function PhraseScrollspyBanner({
                 aria-current={isActive ? 'true' : undefined}
                 className={`inline cursor-pointer border-0 bg-transparent p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500 ${
                   isActive
-                    ? 'font-semibold text-stone-900 dark:text-stone-100'
-                    : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
+                    ? 'text-[#000000]'
+                    : 'text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300'
                 }`}
               >
                 {display}

@@ -540,7 +540,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] dark:bg-[#141210] dark:text-[#F2EFE9]">
       {/* Strict 3-Zone Top Bar */}
       <header
-        className={`sticky top-0 z-30 bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-sm border-b border-stone-200 dark:border-stone-800 transition-transform duration-200 ease-out focus-within:translate-y-0 ${
+        className={`sticky top-0 z-30 border-b border-stone-200 bg-[#FBF9F5]/95 transition-transform duration-300 ease-in-out motion-reduce:transition-none focus-within:translate-y-0 dark:border-stone-800 dark:bg-[#141210]/95 ${
           headerVisible ? 'translate-y-0' : '-translate-y-full'
         }`}
       >

@@ -25,6 +25,7 @@ import {loadRecentPhrases, saveRecentPhrases} from '../lib/storage';
 import {buildPhraseRankingContext, rankSegmentSenses} from '../lib/contextRanking';
 import {EntryCanvas} from './EntryCanvas';
 import {DesktopPhraseScanner} from './DesktopPhraseScanner';
+import {PhraseScrollspyBanner} from './PhraseScrollspyBanner';
 
 type LexiconId = 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
 
@@ -97,6 +98,8 @@ interface PhraseReaderViewProps {
   isAdmin?: boolean;
   onRequireAdmin?: () => void;
   onAuthExpired?: () => void;
+  isActive?: boolean;
+  headerVisible?: boolean;
 }
 
 function normalizeWylieLookup(raw: string): string {
@@ -348,6 +351,8 @@ export function PhraseReaderView({
   isAdmin = false,
   onRequireAdmin,
   onAuthExpired,
+  isActive = true,
+  headerVisible = true,
 }: PhraseReaderViewProps) {
   const [input, setInput] = useState(EXAMPLE_PASSAGES[1].tibetan);
   const [segmenter, setSegmenter] = useState<'dp' | 'actib'>('dp');
@@ -377,9 +382,14 @@ export function PhraseReaderView({
   const [saveCustomNotice, setSaveCustomNotice] = useState<string | null>(null);
   const [dmRefreshKey, setDmRefreshKey] = useState(0);
   const [recentPhrases, setRecentPhrases] = useState<string[]>(() => loadRecentPhrases());
+  const [scrolledPastInput, setScrolledPastInput] = useState(false);
+  const [activeBannerSegIdx, setActiveBannerSegIdx] = useState<number | null>(null);
   const explainRequestIdRef = useRef(0);
   const entryRequestIdRef = useRef(0);
   const saveFormRef = useRef<HTMLFormElement | null>(null);
+  const phraseInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const scannerWrapperRef = useRef<HTMLDivElement | null>(null);
+  const scrollspyBannerRef = useRef<HTMLDivElement | null>(null);
   const breakdownScrollRef = useRef<HTMLDivElement | null>(null);
   const segmentBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const scrollSettleTimerRef = useRef<number | null>(null);
@@ -389,6 +399,64 @@ export function PhraseReaderView({
   const selectedSegmentIdxRef = useRef<number | null>(null);
   analysisRef.current = analysis;
   selectedSegmentIdxRef.current = selectedSegmentIdx;
+
+  useEffect(() => {
+    if (!isActive || !analysis) {
+      setScrolledPastInput(false);
+      setActiveBannerSegIdx(null);
+      return;
+    }
+
+    const firstWordIdx = analysis.segments.findIndex((s) => !s.isPunctuation);
+    if (firstWordIdx < 0) {
+      setScrolledPastInput(false);
+      setActiveBannerSegIdx(null);
+      return;
+    }
+
+    const updateScrollspy = () => {
+      const inputEl = phraseInputRef.current;
+      const pastInput = inputEl ? inputEl.getBoundingClientRect().bottom <= 0 : false;
+      setScrolledPastInput(pastInput);
+
+      const scannerEl = scannerWrapperRef.current;
+      const rowNodes = scannerEl
+        ? Array.from(scannerEl.querySelectorAll<HTMLElement>('[data-phrase-seg-idx]')).filter(
+            (el) => el.offsetParent !== null
+          )
+        : [];
+
+      if (rowNodes.length > 0) {
+        const bannerBottom = scrollspyBannerRef.current
+          ? scrollspyBannerRef.current.getBoundingClientRect().bottom
+          : 56;
+        const threshold = Math.max(bannerBottom, 44) + 20;
+        let currentIdx = firstWordIdx;
+        for (const rowEl of rowNodes) {
+          const idxAttr = rowEl.dataset.phraseSegIdx;
+          if (idxAttr === undefined) continue;
+          const rect = rowEl.getBoundingClientRect();
+          if (rect.top <= threshold) {
+            currentIdx = Number(idxAttr);
+          } else {
+            break;
+          }
+        }
+        setActiveBannerSegIdx(currentIdx);
+      } else {
+        const selIdx = selectedSegmentIdxRef.current;
+        setActiveBannerSegIdx(selIdx !== null && selIdx >= 0 ? selIdx : firstWordIdx);
+      }
+    };
+
+    updateScrollspy();
+    window.addEventListener('scroll', updateScrollspy, {passive: true});
+    window.addEventListener('resize', updateScrollspy, {passive: true});
+    return () => {
+      window.removeEventListener('scroll', updateScrollspy);
+      window.removeEventListener('resize', updateScrollspy);
+    };
+  }, [isActive, analysis, selectedSegmentIdx]);
 
   useEffect(() => {
     saveRecentPhrases(recentPhrases);
@@ -933,8 +1001,36 @@ export function PhraseReaderView({
     analysis?.segments.filter((s) => !s.isPunctuation && s.found).length ?? 0;
   const wordCount = analysis?.segments.filter((s) => !s.isPunctuation).length ?? 0;
 
+  const showScrollspyBanner = Boolean(
+    isActive && analysis && scrolledPastInput && !headerVisible
+  );
+
+  const handleBannerSelectSegment = (seg: AnalysisSegment, idx: number) => {
+    const scannerEl = scannerWrapperRef.current;
+    const targetRow = scannerEl?.querySelector<HTMLElement>(
+      `[data-phrase-seg-idx="${idx}"]`
+    );
+    if (targetRow && targetRow.offsetParent !== null) {
+      const bannerHeight = scrollspyBannerRef.current?.offsetHeight ?? 56;
+      const top =
+        window.scrollY + targetRow.getBoundingClientRect().top - bannerHeight - 12;
+      window.scrollTo({top: Math.max(0, top), behavior: 'smooth'});
+      return;
+    }
+    handleSegmentClick(seg, idx);
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
+      <PhraseScrollspyBanner
+        visible={showScrollspyBanner}
+        segments={analysis?.segments ?? []}
+        activeSegIdx={activeBannerSegIdx}
+        scriptDisplay={scriptDisplay}
+        bannerRef={scrollspyBannerRef}
+        onSelectSegment={handleBannerSelectSegment}
+      />
+
       {/* Input Form */}
       <form
         onSubmit={(e) => {
@@ -1035,6 +1131,7 @@ export function PhraseReaderView({
         </div>
 
         <textarea
+          ref={phraseInputRef}
           id="phrase-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -1397,24 +1494,26 @@ export function PhraseReaderView({
       {analysis && (
         <div className="space-y-8">
           {/* Desktop Full-Phrase Scanner Table (lg+) */}
-          <DesktopPhraseScanner
-            analysis={analysis}
-            selectedDicts={selectedDicts}
-            scriptDisplay={scriptDisplay}
-            rankingMode={rankingMode}
-            onRankingModeChange={setRankingMode}
-            bookmarkedSet={bookmarkedSet}
-            isAdmin={isAdmin}
-            refreshKey={dmRefreshKey}
-            onOpenInDictionary={onOpenInDictionary}
-            onToggleBookmark={onToggleBookmark}
-            onRequestSaveCustomEntry={
-              isAdmin ? (wylie) => handleOpenSaveDraft(wylie, '') : undefined
-            }
-            onDeleteCustomEntry={
-              isAdmin ? (wylie) => void handleDeleteCustomEntry(wylie) : undefined
-            }
-          />
+          <div ref={scannerWrapperRef}>
+            <DesktopPhraseScanner
+              analysis={analysis}
+              selectedDicts={selectedDicts}
+              scriptDisplay={scriptDisplay}
+              rankingMode={rankingMode}
+              onRankingModeChange={setRankingMode}
+              bookmarkedSet={bookmarkedSet}
+              isAdmin={isAdmin}
+              refreshKey={dmRefreshKey}
+              onOpenInDictionary={onOpenInDictionary}
+              onToggleBookmark={onToggleBookmark}
+              onRequestSaveCustomEntry={
+                isAdmin ? (wylie) => handleOpenSaveDraft(wylie, '') : undefined
+              }
+              onDeleteCustomEntry={
+                isAdmin ? (wylie) => void handleDeleteCustomEntry(wylie) : undefined
+              }
+            />
+          </div>
 
           {/* Mobile & Tablet Word-by-word Breakdown (unchanged below lg) */}
           <section className="lg:hidden pb-7 border-b border-stone-200 dark:border-stone-800">

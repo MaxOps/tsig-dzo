@@ -522,6 +522,7 @@ export function DesktopPhraseScanner({
           return (
             <div
               key={row.id}
+              data-phrase-seg-idx={!isExact ? row.segIdx : undefined}
               className={
                 isExact
                   ? 'bg-[#8B261D]/3 dark:bg-[#D97062]/5'

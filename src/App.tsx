@@ -544,7 +544,7 @@ export default function App() {
           headerVisible ? 'translate-y-0' : '-translate-y-full'
         }`}
       >
-        <div className="max-w-[1380px] mx-auto px-5 sm:px-6 h-[60px] flex items-center justify-between gap-8">
+        <div className="max-w-345 mx-auto px-5 sm:px-6 h-15 flex items-center justify-between gap-8">
           {/* Zone 1: Brand wordmark (single text element) */}
           <button
             type="button"
@@ -607,7 +607,7 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1">
         {activeView === 'dictionary' && (
-          <div className="max-w-[1380px] mx-auto px-5 sm:px-6">
+          <div className="max-w-345 mx-auto px-5 sm:px-6">
             {/* Search & Workspace Toolbar */}
             <section className="pt-6 pb-5 border-b border-stone-200 dark:border-stone-800">
               <form
@@ -994,6 +994,8 @@ export default function App() {
             isAdmin={authStatus.authenticated}
             onRequireAdmin={() => handleOpenAdminModal()}
             onAuthExpired={handleAuthExpired}
+            isActive={activeView === 'reader'}
+            headerVisible={headerVisible}
           />
         </div>
 
@@ -1024,7 +1026,7 @@ export default function App() {
 
       {/* Quiet Archival Footer */}
       <footer className="border-t border-stone-200 dark:border-stone-800 mt-10">
-        <div className="max-w-[1380px] mx-auto px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
+        <div className="max-w-345 mx-auto px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6E655D] dark:text-[#A8A095]">
           <p>
             <button
               type="button"

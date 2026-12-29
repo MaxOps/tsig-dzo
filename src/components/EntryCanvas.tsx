@@ -356,7 +356,7 @@ export function EntryCanvas({
               {entry.iw.map((def, idx) => (
                 <div key={idx} className={entry.iw.length > 1 ? 'flex gap-3.5' : ''}>
                   {entry.iw.length > 1 && (
-                    <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[5px] shrink-0 w-5">
+                    <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-1.25 shrink-0 w-5">
                       {idx + 1}.
                     </span>
                   )}

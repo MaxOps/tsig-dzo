@@ -251,7 +251,7 @@ function contentBefore(items: AnalysisSegment[], index: number): AnalysisSegment
   for (let i = index - 1; i >= 0; i--) {
     const item = items[i];
     const pos = item.posCandidates?.[0];
-    if (item.isPunctuation || pos === 'particle' || pos === 'negation' || pos === 'nominalizer') continue;
+    if (item.isPunctuation || pos === 'particle' || pos === 'negation') continue;
     return item;
   }
   return undefined;

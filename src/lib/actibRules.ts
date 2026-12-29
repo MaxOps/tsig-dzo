@@ -95,11 +95,23 @@ const PRONOUNS = new Set([
   're re', 'gnyi ga',
 ]);
 const NEGATION = new Set(['ma', 'mi', 'med', 'min']);
+const PLURAL_MARKERS = new Set(['rnams', 'dag', 'tsho']);
+const EMPHASIS_MARKERS = new Set(['nyid', 'kho na']);
+const QUANTIFIERS = new Set([
+  'kun', 'thams cad', 'gzhan', 're', 're re', 'sha stag', 'kha',
+  'mang po', 'spyi', 'cung zad', 'du ma', 'shas', "mtha' dag",
+  'sna tshogs', "'ga'", 'la la', 'so so',
+]);
+const LIMITING_DETERMINERS = new Set(['tsam', 'snyed', 'tsam pa']);
 const NOMINALIZERS = new Set(['pa', 'ba', 'mkhan', 'tshul', 'sa', 'rgyu', 'thabs', 'lugs']);
 const ADVERBS = new Set([
   'rab', 'shin', 'ches', 'cung', 'cung zad', 'rab tu', 'shin tu',
-  'de nas', 'des na', 'de bas na', 'de bzhin du', 'sngon', 'phyis',
-  'deng', 'da', 'da lta', 'da ltar', 'nam', 'yan', 'slar',
+  'de nas', 'des na', 'de bas na', 'de lta bas na', 'de bzhin du',
+  'sngon', 'phyis', 'deng', 'da', 'da lta', 'da ltar', 'da ltar na',
+  'da dung', 'ding sang', 'de ring', 'yan chad', 'man chad',
+  'phyin chad', 'tshun chad', 'sngon chad', 'slan chad', 'phan chad',
+  'phan cad', 'phan tshun', 'yan', 'tshun', 'slar', "'o na", 'gal te',
+  "'on kyang", "'on te", 'yongs su', 'rjes su', 'mthar thug',
 ]);
 
 const RELATOR_NOUNS: Readonly<Record<string, string>> = {
@@ -176,6 +188,14 @@ const SPECIAL_VERBS: Readonly<Record<string, string>> = {
   byung: 'arise; occur (past stem)',
   "'ong": 'come',
   "'ongs": 'come (past stem)',
+  "dka'": 'be difficult; hard to do',
+  ran: 'be proper; be due',
+  grags: 'be known as; be famed',
+  bzhag: 'place; set; establish (past stem)',
+  phod: 'dare; be able to bear',
+  "'phod": 'dare; be able to bear',
+  myangs: 'experience; taste (past stem)',
+  myang: 'experience; taste (future stem)',
   yong: 'come; will (auxiliary)',
   mdzad: 'honorific do; perform',
   "'dod": 'wish; want',
@@ -369,6 +389,23 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
             confidence: 'likely',
           };
         }
+        continue;
+      }
+
+      if (PLURAL_MARKERS.has(key)) {
+        setAnalysis(segment, ['particle'], 'plural marker', 'plural-marker-list', 'likely');
+        continue;
+      }
+      if (EMPHASIS_MARKERS.has(key)) {
+        setAnalysis(segment, ['particle'], 'emphasising determiner', 'emphasis-determiner-list', 'likely');
+        continue;
+      }
+      if (QUANTIFIERS.has(key)) {
+        setAnalysis(segment, ['pronoun', 'noun'], 'quantifier: all; other; each; some; many', 'quantifier-list', 'tentative');
+        continue;
+      }
+      if (LIMITING_DETERMINERS.has(key)) {
+        setAnalysis(segment, ['particle'], 'limiting determiner: merely; just; about', 'limiting-determiner-list', 'likely');
         continue;
       }
 

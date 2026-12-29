@@ -2,6 +2,9 @@ name = "tsig"
 main = "worker/index.ts"
 compatibility_date = "2026-12-24"
 
+# Optional external ACTIB/Botok service base URL. Configure this in the
+# Cloudflare Worker environment for production; the Worker calls POST /segment.
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"

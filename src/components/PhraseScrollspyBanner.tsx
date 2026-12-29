@@ -88,7 +88,7 @@ export function PhraseScrollspyBanner({
       ref={bannerRef}
       aria-label="Phrase scrollspy"
       aria-hidden={!visible}
-      className={`fixed inset-x-0 top-0 z-30 hidden border-b border-stone-200 bg-white transition-transform duration-300 ease-in-out motion-reduce:transition-none md:block dark:border-stone-800 dark:bg-stone-950 ${
+      className={`fixed inset-x-0 top-0 z-30 hidden border-b border-stone-200 bg-[#FBF9F5]/95 transition-transform duration-300 ease-in-out motion-reduce:transition-none md:block dark:border-stone-800 dark:bg-[#141210]/95 ${
         visible
           ? 'translate-y-0'
           : '-translate-y-full pointer-events-none'

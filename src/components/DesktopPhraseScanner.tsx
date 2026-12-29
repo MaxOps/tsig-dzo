@@ -389,17 +389,49 @@ export function DesktopPhraseScanner({
           <h2 className="text-xs font-medium tracking-wide text-[#1C1917] dark:text-[#F2EFE9]">
             Phrase breakdown
           </h2>
-          <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
-            {matchedCount} of {wordCount} {wordCount === 1 ? 'segment' : 'segments'} matched
-            {hasSyntaxHints && (
-              <span
-                title="Syntactic role labels are rule-based heuristics over Classical Tibetan particles and word order."
-                className="ml-2 text-[#7C4A03]/85 dark:text-[#E5B567]/85"
-              >
-                · Heuristic syntax hints
-              </span>
-            )}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
+              {matchedCount} of {wordCount} {wordCount === 1 ? 'segment' : 'segments'} matched
+              {hasSyntaxHints && (
+                <span
+                  title="Syntactic role labels are rule-based heuristics over Classical Tibetan particles and word order."
+                  className="ml-2 text-[#7C4A03]/85 dark:text-[#E5B567]/85"
+                >
+                  · Heuristic syntax hints
+                </span>
+              )}
+            </span>
+            <span
+              role="status"
+              aria-label={
+                analysis.segmenter === 'actib'
+                  ? 'Segmentation mode: ACTIB-inspired rules'
+                  : analysis.segmenter === 'dp'
+                    ? 'Segmentation mode: Dictionary DP'
+                    : 'Segmentation mode unavailable'
+              }
+              title={
+                analysis.segmenter === 'actib'
+                  ? 'Deterministic, dictionary-backed segmentation using ACTIB-inspired boundary and grammar rules.'
+                  : analysis.segmenter === 'dp'
+                    ? 'Dictionary-coverage dynamic-programming segmentation.'
+                    : 'The server response did not identify which segmentation mode produced this analysis.'
+              }
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap ${
+                analysis.segmenter === 'actib'
+                  ? 'border-[#2F5D50]/35 bg-[#2F5D50]/8 text-[#2F5D50] dark:border-[#7EB8A6]/35 dark:bg-[#7EB8A6]/10 dark:text-[#7EB8A6]'
+                  : analysis.segmenter === 'dp'
+                    ? 'border-stone-300 bg-stone-100/70 text-[#57534E] dark:border-stone-700 dark:bg-stone-800/50 dark:text-[#C8C0B4]'
+                    : 'border-[#7C4A03]/35 bg-[#7C4A03]/8 text-[#7C4A03] dark:border-[#E5B567]/35 dark:bg-[#E5B567]/10 dark:text-[#E5B567]'
+              }`}
+            >
+              {analysis.segmenter === 'actib'
+                ? 'ACTIB-inspired rules'
+                : analysis.segmenter === 'dp'
+                  ? 'Dictionary DP'
+                  : 'Mode unavailable'}
+            </span>
+          </div>
         </div>
         <div className="flex items-center gap-4 text-xs">
           {foundRowIds.length > 0 && (

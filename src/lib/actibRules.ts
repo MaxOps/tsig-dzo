@@ -350,10 +350,14 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
 
       if (QUESTION_PARTICLES.has(key)) {
         setAnalysis(segment, ['particle'], 'question or alternative particle', 'question-particle', 'likely');
+        segment.sentenceBoundaryAfter = true;
+        segment.sentenceBoundaryRule = 'question-particle';
         continue;
       }
       if (FINAL_PARTICLES.has(key)) {
         setAnalysis(segment, ['particle'], 'sentence-final particle', 'final-particle', 'likely');
+        segment.sentenceBoundaryAfter = true;
+        segment.sentenceBoundaryRule = prevIsVerb ? 'finite-verb-final-particle' : 'nominal-final-particle';
         continue;
       }
       if (IMPERATIVE_PARTICLES.has(key)) {

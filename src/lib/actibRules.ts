@@ -211,7 +211,7 @@ const QUESTION_PARTICLES = new Set(["'am", 'sam', 'nam', 'dam', 'gam', 'ngam', '
 const FINAL_PARTICLES = new Set(["'o", 'so', 'to', 'do', 'no', 'ngo', 'ro', 'lo', 'go', 'bo', 'mo']);
 const IMPERATIVE_PARTICLES = new Set(['shig', 'cig', 'zhig']);
 const FOCUS_PARTICLES = new Set(['kyang', 'yang', "'ang", 'cang']);
-const QUOTATIVES = new Set(['ces', 'zhes', 'shes', 'ce', 'zhe', 'she']);
+const QUOTATIVES = new Set(['ces', 'zhes', 'ce', 'zhe', 'she']);
 const DEMONSTRATIVE_FUSED: Readonly<Record<string, string>> = {
   "'dir": "'di + r: here; in this",
   der: 'de + r: there; to that',
@@ -352,11 +352,13 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
 
       if (QUESTION_PARTICLES.has(key)) {
         setAnalysis(segment, ['particle'], 'question or alternative particle', 'question-particle', 'likely');
-        segment.sentenceBoundaryAfter = true;
-        segment.sentenceBoundaryRule = 'question-particle';
+        if (index === clause.length - 1) {
+          segment.sentenceBoundaryAfter = true;
+          segment.sentenceBoundaryRule = 'question-particle';
+        }
         continue;
       }
-      if (FINAL_PARTICLES.has(key)) {
+      if (FINAL_PARTICLES.has(key) && index === clause.length - 1) {
         setAnalysis(segment, ['particle'], 'sentence-final particle', 'final-particle', 'likely');
         segment.sentenceBoundaryAfter = true;
         segment.sentenceBoundaryRule = prevIsVerb ? 'finite-verb-final-particle' : 'nominal-final-particle';
@@ -372,6 +374,10 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
       }
       if (key === 'ni') {
         setAnalysis(segment, ['particle'], 'topic particle', 'topic-ni', 'high');
+        continue;
+      }
+      if (key === 'shes' && (segment.inVerb || segment.verbInfo)) {
+        setAnalysis(segment, ['verb'], SPECIAL_VERBS.shes, 'verb-lexicon-shes', 'high');
         continue;
       }
       if (QUOTATIVES.has(key)) {

@@ -1,57 +1,45 @@
 # Rule-based Tibetan grammar layer
 
-Tsig Dzöd now applies a deterministic grammatical pass after its existing
-lexicon-backed phrase segmentation. It runs in both the Express server and
-Cloudflare Worker; it does not download model weights, call an inference API,
-or add a Python runtime dependency.
+Tsig Dzöd supports two deterministic analysis paths:
+
+- `dp`: dictionary-coverage dynamic programming followed by the original conservative grammar pass.
+- `actib`: dictionary-backed lexical segmentation with explicit closed-class boundaries, followed by the expanded ACTIB-inspired grammar rules.
+
+Both paths run in Express and Cloudflare Workers. Neither downloads model weights, calls an inference API, or requires Python/Botok.
 
 ## Processing order
 
-1. Existing DP segmentation selects lexical units using the active dictionaries
-   and Verbinator data.
-2. `src/lib/tibetanGrammar.ts` assigns conservative part-of-speech candidates
-   using Verbinator membership, existing morphology, and small closed-class
-   inventories.
-3. Contextual rules inspect punctuation-delimited clauses. In the first
-   implemented rule, a known verbal segment followed by an ambiguous connector
-   such as `nas`, `las`, `na`, `te`, or `zhing` licenses a converb reading.
-   The rule records its name and confidence on the segment.
-4. Existing syntax annotation runs after the grammatical pass.
+1. Normalize Tibetan Unicode to Wylie with the existing EWTS converter.
+2. Collect candidate headwords from the selected dictionary sources and Verbinator.
+3. In `actib` mode, enforce published dictionary-lexeme boundaries around grammatical particles and clitics while preserving known lexicalized expressions; the existing DP algorithm still selects open-class compounds.
+4. Attach dictionary and Verbinator evidence to each segment.
+5. Apply grammatical rules within punctuation-delimited clauses.
+6. Run the existing clause syntax annotation.
 
-The output is additive: `posCandidates` and `grammarAnalysis` are optional
-fields on `AnalysisSegment`. Existing Phrase Reader fields and segmentation
-remain available. A rule only makes a contextual choice when there is positive
-lexical evidence; otherwise the existing morphology is retained.
+## Implemented rule families
 
-## Scope and limitations
+The expanded rules live in `src/lib/actibRules.ts`.
 
-This is an initial model-free port of the *rule-layer approach*, not a complete
-port of Mitra's rule inventory or a claim of equivalent accuracy. In
-particular, the current POS candidates are heuristic: Verbinator provides
-positive verb evidence, while dictionary matches without verb evidence remain
-noun/verb candidates. More detailed noun, pronoun, determiner, relator,
-nominalizer, auxiliary, and special-verb rules should be added in separately
-tested increments.
+- **Case particles and converbs:** the 13 morpheme groups in the annotation manual are interpreted according to preceding verbal evidence. After a positively identified verb they receive a converb reading; after nominal material they retain a case-particle reading.
+- **Clitics and particles:** topic `ni`, focus/additive forms, quotatives, alternative/question forms, sentence-final particles, and imperative/indefinite forms.
+- **Fused forms:** demonstrative plus case endings and fused genitive, agentive, terminative, additive, question, and sentence-final endings.
+- **Context-sensitive forms:** `de` is treated as a semi-final connector only after a d-final form; `su` is terminative after an s-final form and otherwise an interrogative pronoun; `gyis` before `shig` is treated as the imperative of `bgyid`.
+- **Nominal categories:** personal, reflexive, interrogative, and indefinite pronouns; demonstratives; negation; verbal nominalizers; adverbs; and relator nouns when supported by a preceding genitive or following spatial case.
+- **Special verbs:** copulas, existentials, negative existentials, modals, and selected light/special verb forms.
 
-Do not use this layer to re-segment raw text. It expects the existing
-Tsig Dzöd segmenter to supply tokens and lexical evidence. Keep ambiguous
-analyses visible rather than silently treating a heuristic result as certain.
+Each rule stores its identifier, grammatical function, and confidence in `grammarAnalysis`. Final and question particles can also set `sentenceBoundaryAfter` with a rule explaining the boundary. Where context is insufficient, the implementation retains a tentative interpretation instead of claiming a definitive parse.
+
+## Lexical evidence
+
+Open-class headwords are not copied from an unversioned ACTIB dump. They are resolved through the application's selected dictionary data and Verbinator. The closed-class inventories and rule descriptions are informed by the ACTIB annotation conventions and published rule resources. The ACTIB repository describes the original corpus pipeline and links to its corpus releases; the full annotated corpus is not bundled in this application.
+
+This is an independent, model-free implementation of selected published conventions, not a complete port of ACTIB's original Botok + syllable-classifier + MBT pipeline and not a claim of equivalent accuracy.
 
 ## Research and attribution
 
-The implementation is informed by the grammatical categories and
-disambiguation approach described in:
+- Faggionato, Meelen & Hill (2023), *Classical Tibetan Annotation Manual Part II: Segmentation & POS tagging*, especially the sections on case particles/converbs, clitics, determiners, relator nouns, nominalizers, negation, pronouns, and special verbs. DOI: [10.5281/zenodo.7880130](https://doi.org/10.5281/zenodo.7880130), CC BY 4.0.
+- Garrett & Hill (2017), *A rule-based part-of-speech tagger for Classical Tibetan*. DOI: [10.5281/zenodo.574882](https://doi.org/10.5281/zenodo.574882), CC BY 4.0.
+- [ACTib](https://github.com/mariekemeelen/actib).
+- [Mitra Tibetan tagger](https://github.com/dharmamitra/mitra-bo-zh-tagger), consulted as an implementation reference.
 
-- Faggionato, Meelen & Hill (2023), *Classical Tibetan Annotation Manual,
-  Part II*, especially the sections on case particles/converbs, clitics,
-  determiners, relator nouns, nominalizers, negation, pronouns, and special
-  verbs. DOI: [10.5281/zenodo.7880130](https://doi.org/10.5281/zenodo.7880130).
-- Garrett & Hill (2017), *A rule-based part-of-speech tagger for Classical
-  Tibetan*. DOI: [10.5281/zenodo.574882](https://doi.org/10.5281/zenodo.574882).
-- The implementation reference: [dharmamitra/mitra-bo-zh-tagger](https://github.com/dharmamitra/mitra-bo-zh-tagger).
-
-This file describes an independent TypeScript implementation and does not
-vendor Mitra's model or copy its complete rule tables. Before porting any
-additional rule lists or data, verify the source file's license and retain
-required attribution. The cited annotation resources are published under
-Creative Commons Attribution 4.0 (CC BY 4.0).
+The implementation retains attribution to the source publications and does not vendor model code or weights.

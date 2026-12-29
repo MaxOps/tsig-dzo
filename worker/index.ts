@@ -19,6 +19,7 @@ import {
   type DpMatchInfo,
 } from '../src/lib/tibetanAnalysis';
 import {applyTibetanGrammarRules} from '../src/lib/tibetanGrammar';
+import {applyActibGrammarRules, segmentClauseActib} from '../src/lib/actibRules';
 import {formatVerbinatorPreview} from '../src/lib/verbinator';
 import {
   cleanWylieKey,
@@ -52,8 +53,6 @@ export interface Env {
   ASSETS: Fetcher;
   ADMIN_PASSCODE?: string;
   SESSION_SECRET?: string;
-  /** Base URL for the optional external ACTIB/Botok segmentation service. */
-  ACTIB_URL?: string;
 }
 
 interface DbCustomEntry {
@@ -652,60 +651,11 @@ function rowInSources(row: DbEntrySummary, sources: Set<LexiconSource>): boolean
   );
 }
 
-/**
- * Optional ACTIB proxy stub.
- *
- * Contract for the external service:
- *   POST {ACTIB_URL}/segment
- *   JSON body: { text: string }
- *
- * The response is intentionally passed through as opaque JSON for now; DP
- * remains the active segmenter until ACTIB token alignment is implemented.
- */
-async function proxyActib(
-  baseUrl: string | undefined,
-  text: string
-): Promise<{configured: boolean; ok: boolean; result?: unknown; error?: string}> {
-  if (!baseUrl?.trim()) {
-    return {configured: false, ok: false, error: 'ACTIB_URL is not configured'};
-  }
-
-  try {
-    const endpoint = `${baseUrl.replace(/\\/$/, '')}/segment`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-      body: JSON.stringify({text}),
-    });
-    const bodyText = await response.text();
-    let result: unknown = bodyText;
-    try {
-      result = bodyText ? JSON.parse(bodyText) : null;
-    } catch {
-      // Preserve non-JSON upstream responses as text for diagnostics.
-    }
-    if (!response.ok) {
-      return {
-        configured: true,
-        ok: false,
-        error: `ACTIB service returned HTTP ${response.status}`,
-        result,
-      };
-    }
-    return {configured: true, ok: true, result};
-  } catch (error) {
-    return {
-      configured: true,
-      ok: false,
-      error: error instanceof Error ? error.message : 'ACTIB request failed',
-    };
-  }
-}
-
 async function handleAnalyze(
   db: D1Database,
   inputText: string,
-  sources: Set<LexiconSource>
+  sources: Set<LexiconSource>,
+  segmenter: 'dp' | 'actib' = 'dp'
 ): Promise<{
   original: string;
   normalizedWylie: string;
@@ -714,6 +664,7 @@ async function handleAnalyze(
   exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
   alternativeHeadwords: AnalysisSegment[];
+  segmenter: 'dp' | 'actib';
 }> {
   const isTibetanInput = containsTibetan(inputText);
   const fullWylie = isTibetanInput
@@ -975,7 +926,9 @@ async function handleAnalyze(
     }
 
     const syllables = trimmed.split(/\s+/).filter(Boolean);
-    const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
+    const choices = segmenter === 'actib'
+      ? segmentClauseActib(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD)
+      : segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
     const choicesByStart = new Map(choices.map((choice) => [choice.start, choice]));
     for (let start = 0; start < syllables.length; start++) {
       for (let len = 2; len <= Math.min(ANALYZE_MAX_LOOKAHEAD, syllables.length - start); len++) {
@@ -1076,7 +1029,11 @@ async function handleAnalyze(
     }
   }
 
-  applyTibetanGrammarRules(segments);
+  if (segmenter === 'actib') {
+    applyActibGrammarRules(segments);
+  } else {
+    applyTibetanGrammarRules(segments);
+  }
   annotateClauseSyntax(segments);
 
   return {
@@ -1087,6 +1044,7 @@ async function handleAnalyze(
     exactMatch,
     segments,
     alternativeHeadwords,
+    segmenter,
   };
 }
 
@@ -2074,27 +2032,10 @@ export default {
           return jsonResponse({error: 'Input text exceeds 2,000 characters.'}, 400);
         }
         const sources = parseActiveDicts(searchParams.get('dicts') ?? '');
-        const requestedSegmenter = searchParams.get('segmenter') ?? 'dp';
-        const data = await handleAnalyze(env.DB, text, sources);
-
-        if (requestedSegmenter === 'actib') {
-          const actib = await proxyActib(env.ACTIB_URL, text);
-          return jsonResponse(
-            {
-              ...data,
-              segmenter: 'dp',
-              requestedSegmenter: 'actib',
-              segmenterFallback: true,
-              segmenterError: actib.error ?? 'ACTIB proxy is available; token alignment is not implemented yet.',
-              actibProxy: actib,
-            },
-            200,
-            sources.has('dm') ? {'Cache-Control': 'no-store'} : CACHE_SHORT
-          );
-        }
-
+        const requestedSegmenter = searchParams.get('segmenter') === 'actib' ? 'actib' : 'dp';
+        const data = await handleAnalyze(env.DB, text, sources, requestedSegmenter);
         return jsonResponse(
-          {...data, segmenter: 'dp'},
+          data,
           200,
           sources.has('dm') ? {'Cache-Control': 'no-store'} : CACHE_SHORT
         );

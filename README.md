@@ -51,8 +51,7 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 
 - `PORT` — server port (defaults to `3000`)
 - `NODE_ENV` — set to `production` to serve static files from `dist/` instead of Vite dev middleware
-- `ACTIB_SEGMENTER=1` — prefer Botok/ACTib cuts on `/api/analyze` (Express only; needs `pip install botok pyewts`)
-- `ACTIB_PYTHON` — Python binary for the ACTib bridge (default `python3`)
+- `ACTIB_SEGMENTER=1` — prefer deterministic ACTIB-inspired rules on Express `/api/analyze` requests when no `segmenter` query parameter is supplied
 
 ## Using the Application
 
@@ -75,7 +74,7 @@ No API keys are required for dictionary lookup, search, or phrase segmentation. 
 - Paste a Tibetan Unicode sentence or Wylie passage (or click an example passage) and choose **Analyze Phrase**.
 - Use the lexicon scope chips (**All**, **Rangjung Yeshe**, **Ives Waldo**, **84000**, **Tshig Mdzod Chen Mo**) to select all, any single dictionary, or any combination.
 - The server splits clauses on shad/punctuation and runs **dynamic-programming segmentation** (up to 8 syllables per compound) against the selected lexicons.
-- Optional **ACTib/Botok** segmentation: pass `segmenter=actib` on `/api/analyze` (Express only; requires `pip install botok pyewts`). See [docs/actib-segmentation.md](docs/actib-segmentation.md).
+- Optional **ACTIB-inspired rule segmentation**: pass `segmenter=actib` on `/api/analyze`. It runs in both Express and Cloudflare Workers without Python, Botok, or model weights. See [docs/actib-segmentation.md](docs/actib-segmentation.md).
 - A deterministic, model-free grammar pass then assigns POS candidates and applies contextual particle/converb rules using existing dictionary and Verbinator evidence. It runs in both Express and Cloudflare Worker deployments; see [the grammar-layer notes](docs/tibetan-grammar-rules.md).
 - Click any matched segment to inspect its full entries below, or click **Open in Dictionary** to continue browsing there.
 - Click **English Explained** to request a translation and key-term breakdown via Dharmamitra's public API (italicized Wylie terms matching your segmented passage link straight back to your local entries).
@@ -94,7 +93,7 @@ All endpoints are served by `server.ts`:
 | `GET /api/meta` | Returns exact corpus counts (including Verbinator), per-letter counts, and featured terms |
 | `GET /api/search?q=&mode=&dict=&limit=&offset=` | Searches by auto-detected mode, Wylie/Tibetan, or English (`dict`: `all`, `ry`, `iw`, `84000`, `tcm`, `verb`, `shared`) |
 | `GET /api/entry?wylie=` | Returns full RY, IW, 84000, TCM (Tibetan script), and Verbinator definitions, parsed verb forms and syntax data, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
-| `GET /api/analyze?text=&dicts=&segmenter=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`, `tcm`, `verb`). Optional `segmenter=actib` uses Botok/ACTib cuts (Express only) |
+| `GET /api/analyze?text=&dicts=&segmenter=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`, `tcm`, `verb`). Optional `segmenter=actib` uses deterministic ACTIB-inspired segmentation and grammar rules in both Express and Workers |
 | `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
 | `POST /api/explain` | Proxies Dharmamitra's public translation API for passage translations and key-term explanations (requires no API key) |
 
@@ -146,6 +145,6 @@ Both dictionaries use Christian Steinert's UTF-8 pipe-delimited format (`wylie|d
 - Raw pipe-delimited source editions sourced from Christian Steinert's open-source repository: [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary).
 - Wylie / Tibetan Unicode conversion powered by [tibetan-ewts-converter](https://github.com/rogerespel/ewts-js).
 - Optional **English Explained** mode powered by [Dharmamitra](https://dharmamitra.org)'s public translation API.
-- Optional **ACTib/Botok** phrase segmentation uses [Botok](https://github.com/OpenPecha/botok) (same tokenizer family as [mariekemeelen/actib](https://github.com/mariekemeelen/actib)).
+- `segmenter=actib` selects the deterministic TypeScript segmentation and grammar rules described in [docs/actib-segmentation.md](docs/actib-segmentation.md).
 
 Copyright of each dictionary remains with its respective authors and editors.

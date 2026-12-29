@@ -383,6 +383,8 @@ export function PhraseReaderView({
   const [dmRefreshKey, setDmRefreshKey] = useState(0);
   const [recentPhrases, setRecentPhrases] = useState<string[]>(() => loadRecentPhrases());
   const [scrolledPastInput, setScrolledPastInput] = useState(false);
+  const [isScrollingUp, setIsScrollingUp] = useState(false);
+  const previousScrollYRef = useRef(0);
   const [activeBannerSegIdx, setActiveBannerSegIdx] = useState<number | null>(null);
   const explainRequestIdRef = useRef(0);
   const entryRequestIdRef = useRef(0);
@@ -415,6 +417,11 @@ export function PhraseReaderView({
     }
 
     const updateScrollspy = () => {
+      const currentY = Math.max(window.scrollY, 0);
+      const scrollDelta = currentY - previousScrollYRef.current;
+      setIsScrollingUp(currentY > 60 && scrollDelta < -2);
+      previousScrollYRef.current = currentY;
+
       const inputEl = phraseInputRef.current;
       const pastInput = inputEl ? inputEl.getBoundingClientRect().bottom <= 0 : false;
       setScrolledPastInput(pastInput);
@@ -1002,7 +1009,7 @@ export function PhraseReaderView({
   const wordCount = analysis?.segments.filter((s) => !s.isPunctuation).length ?? 0;
 
   const showScrollspyBanner = Boolean(
-    isActive && analysis && scrolledPastInput && !headerVisible
+    isActive && analysis && scrolledPastInput && isScrollingUp && !headerVisible
   );
 
   const handleBannerSelectSegment = (seg: AnalysisSegment, idx: number) => {

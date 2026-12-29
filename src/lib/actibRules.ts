@@ -220,8 +220,7 @@ const DEMONSTRATIVE_FUSED: Readonly<Record<string, string>> = {
 
 function inferPos(segment: AnalysisSegment): Pos[] {
   const key = norm(segment.wylie);
-  if (segment.verbInfo || segment.inVerb) return ['verb'];
-  if ((key === 'med' || key === 'min') && (segment.inVerb || segment.verbInfo)) return ['verb'];
+  if (segment.verbInfo || segment.inVerb || SPECIAL_VERBS[key]) return ['verb'];
   if (NEGATION.has(key)) return ['negation'];
   if (NOMINALIZERS.has(key) || segment.morphology?.kind === 'nominalizer') return ['nominalizer'];
   if (PRONOUNS.has(key)) return ['pronoun'];
@@ -259,7 +258,7 @@ function contentBefore(items: AnalysisSegment[], index: number): AnalysisSegment
 }
 
 function isVerb(segment: AnalysisSegment | undefined): boolean {
-  return Boolean(segment && (segment.verbInfo || segment.inVerb || segment.posCandidates?.includes('verb')));
+  return Boolean(segment && (segment.verbInfo || segment.inVerb || segment.grammarAnalysis?.selectedPos === 'verb' || (segment.posCandidates?.length === 1 && segment.posCandidates[0] === 'verb')));
 }
 
 /**

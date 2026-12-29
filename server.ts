@@ -13,6 +13,7 @@ import {
   type DpMatchInfo,
 } from './src/lib/tibetanAnalysis.ts';
 import {applyTibetanGrammarRules} from './src/lib/tibetanGrammar.ts';
+import {applyActibGrammarRules, segmentClauseActib} from './src/lib/actibRules.ts';
 import {
   buildVerbinatorStemIndex,
   formatVerbinatorPreview,
@@ -1041,7 +1042,8 @@ function recordInSources(rec: LexiconRecord, sources: Set<LexiconSource>): boole
 
 function analyzePhrase(
   inputText: string,
-  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm', 'verb', 'dm'])
+  sources: Set<LexiconSource> = new Set(['ry', 'iw', '84000', 'tcm', 'verb', 'dm']),
+  segmenter: 'dp' | 'actib' = 'dp'
 ): {
   original: string;
   normalizedWylie: string;
@@ -1050,6 +1052,7 @@ function analyzePhrase(
   exactMatch: AnalysisSegment | null;
   segments: AnalysisSegment[];
   alternativeHeadwords: AnalysisSegment[];
+  segmenter: 'dp' | 'actib';
 } {
   const isTibetanInput = containsTibetan(inputText);
   const fullWylie = isTibetanInput
@@ -1255,7 +1258,9 @@ function analyzePhrase(
     }
 
     const syllables = trimmedPart.split(/\s+/).filter(Boolean);
-    const choices = segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
+    const choices = segmenter === 'actib'
+      ? segmentClauseActib(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD)
+      : segmentClauseDP(syllables, lookupForDp, ANALYZE_MAX_LOOKAHEAD);
     const choicesByStart = new Map(choices.map((choice) => [choice.start, choice]));
     for (let start = 0; start < syllables.length; start++) {
       for (let len = 2; len <= Math.min(ANALYZE_MAX_LOOKAHEAD, syllables.length - start); len++) {
@@ -1310,7 +1315,11 @@ function analyzePhrase(
     }
   }
 
-  applyTibetanGrammarRules(segments);
+  if (segmenter === 'actib') {
+    applyActibGrammarRules(segments);
+  } else {
+    applyTibetanGrammarRules(segments);
+  }
   annotateClauseSyntax(segments);
 
   return {
@@ -1321,6 +1330,7 @@ function analyzePhrase(
     exactMatch,
     segments,
     alternativeHeadwords,
+    segmenter,
   };
 }
 
@@ -2094,7 +2104,11 @@ async function startServer() {
       return;
     }
     const sources = parseActiveDicts(String(req.query.dicts ?? ''));
-    res.json(analyzePhrase(text, sources));
+    const requestedSegmenter =
+      req.query.segmenter === 'actib' || (!req.query.segmenter && process.env.ACTIB_SEGMENTER === '1')
+        ? 'actib'
+        : 'dp';
+    res.json(analyzePhrase(text, sources, requestedSegmenter));
   });
 
   app.post('/api/explain', async (req, res) => {

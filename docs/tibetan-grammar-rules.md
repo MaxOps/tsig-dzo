@@ -27,7 +27,7 @@ The expanded rules live in `src/lib/actibRules.ts`.
 - **Nominal categories:** personal, reflexive, interrogative, and indefinite pronouns; demonstratives; negation; verbal nominalizers; adverbs; and relator nouns when supported by a preceding genitive or following spatial case.
 - **Special verbs:** copulas, existentials, negative existentials, modals, and selected light/special verb forms.
 
-Each rule stores its identifier, grammatical function, and confidence in `grammarAnalysis`. Where context is insufficient, the implementation retains a tentative interpretation instead of claiming a definitive parse.
+Each rule stores its identifier, grammatical function, and confidence in `grammarAnalysis`. Final and question particles can also set `sentenceBoundaryAfter` with a rule explaining the boundary. Where context is insufficient, the implementation retains a tentative interpretation instead of claiming a definitive parse.
 
 ## Lexical evidence
 

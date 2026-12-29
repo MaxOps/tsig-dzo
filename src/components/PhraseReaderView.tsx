@@ -1014,7 +1014,7 @@ export function PhraseReaderView({
   const wordCount = analysis?.segments.filter((s) => !s.isPunctuation).length ?? 0;
 
   const showScrollspyBanner = Boolean(
-    isActive && analysis && scrolledPastInput && isScrollingUp && !headerVisible
+    isActive && analysis && scrolledPastInput && !headerVisible
   );
 
   const handleBannerSelectSegment = (seg: AnalysisSegment, idx: number) => {

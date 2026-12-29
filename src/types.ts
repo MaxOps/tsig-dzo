@@ -205,6 +205,8 @@ export interface AnalysisSegment {
   syntax?: SyntaxHint;
   verbInfo?: SegmentVerbInfo;
   posCandidates?: Array<'verb' | 'noun' | 'pronoun' | 'particle' | 'negation' | 'nominalizer' | 'adverb' | 'unknown'>;
+  sentenceBoundaryAfter?: boolean;
+  sentenceBoundaryRule?: string;
   grammarAnalysis?: {
     posCandidates: Array<'verb' | 'noun' | 'pronoun' | 'particle' | 'negation' | 'nominalizer' | 'adverb' | 'unknown'>;
     selectedPos?: 'verb' | 'noun' | 'pronoun' | 'particle' | 'negation' | 'nominalizer' | 'adverb' | 'unknown';

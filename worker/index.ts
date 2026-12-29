@@ -52,6 +52,8 @@ export interface Env {
   ASSETS: Fetcher;
   ADMIN_PASSCODE?: string;
   SESSION_SECRET?: string;
+  /** Base URL for the optional external ACTIB/Botok segmentation service. */
+  ACTIB_URL?: string;
 }
 
 interface DbCustomEntry {
@@ -648,6 +650,56 @@ function rowInSources(row: DbEntrySummary, sources: Set<LexiconSource>): boolean
     (sources.has('tcm') && row.in_tcm === 1) ||
     (sources.has('verb') && row.in_verb === 1)
   );
+}
+
+/**
+ * Optional ACTIB proxy stub.
+ *
+ * Contract for the external service:
+ *   POST {ACTIB_URL}/segment
+ *   JSON body: { text: string }
+ *
+ * The response is intentionally passed through as opaque JSON for now; DP
+ * remains the active segmenter until ACTIB token alignment is implemented.
+ */
+async function proxyActib(
+  baseUrl: string | undefined,
+  text: string
+): Promise<{configured: boolean; ok: boolean; result?: unknown; error?: string}> {
+  if (!baseUrl?.trim()) {
+    return {configured: false, ok: false, error: 'ACTIB_URL is not configured'};
+  }
+
+  try {
+    const endpoint = `${baseUrl.replace(/\\/$/, '')}/segment`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+      body: JSON.stringify({text}),
+    });
+    const bodyText = await response.text();
+    let result: unknown = bodyText;
+    try {
+      result = bodyText ? JSON.parse(bodyText) : null;
+    } catch {
+      // Preserve non-JSON upstream responses as text for diagnostics.
+    }
+    if (!response.ok) {
+      return {
+        configured: true,
+        ok: false,
+        error: `ACTIB service returned HTTP ${response.status}`,
+        result,
+      };
+    }
+    return {configured: true, ok: true, result};
+  } catch (error) {
+    return {
+      configured: true,
+      ok: false,
+      error: error instanceof Error ? error.message : 'ACTIB request failed',
+    };
+  }
 }
 
 async function handleAnalyze(
@@ -2022,9 +2074,27 @@ export default {
           return jsonResponse({error: 'Input text exceeds 2,000 characters.'}, 400);
         }
         const sources = parseActiveDicts(searchParams.get('dicts') ?? '');
+        const requestedSegmenter = searchParams.get('segmenter') ?? 'dp';
         const data = await handleAnalyze(env.DB, text, sources);
+
+        if (requestedSegmenter === 'actib') {
+          const actib = await proxyActib(env.ACTIB_URL, text);
+          return jsonResponse(
+            {
+              ...data,
+              segmenter: 'dp',
+              requestedSegmenter: 'actib',
+              segmenterFallback: true,
+              segmenterError: actib.error ?? 'ACTIB proxy is available; token alignment is not implemented yet.',
+              actibProxy: actib,
+            },
+            200,
+            sources.has('dm') ? {'Cache-Control': 'no-store'} : CACHE_SHORT
+          );
+        }
+
         return jsonResponse(
-          data,
+          {...data, segmenter: 'dp'},
           200,
           sources.has('dm') ? {'Cache-Control': 'no-store'} : CACHE_SHORT
         );

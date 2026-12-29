@@ -33,7 +33,7 @@ import {LexiconSourcePill} from './components/LexiconSourcePill';
 import {AdminAuthModal} from './components/AdminAuthModal';
 import {apiFetch, setAdminToken} from './lib/api';
 
-const DEFAULT_ENTRY = 'rig pa';
+const DEFAULT_ENTRY = 'ka la ping ka';
 
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('dictionary');

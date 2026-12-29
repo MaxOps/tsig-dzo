@@ -114,7 +114,6 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
             }`}
           >
             <span>Tibetan</span>
-            <span className="font-tibetan text-[13px] leading-none opacity-80">ཀ–ཨ</span>
           </button>
         </div>
       </div>
@@ -172,7 +171,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
       {/* Narrow Prefix & Pagination Summary */}
       <div className="py-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex items-center gap-2 pl-3 pr-1.5 bg-white dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800 rounded-md focus-within:border-[#8B261D] dark:focus-within:border-[#D97062] transition-colors w-full sm:w-[400px]">
+          <div className="relative flex items-center gap-2 pl-3 pr-1.5 bg-white dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800 rounded-md focus-within:border-[#8B261D] dark:focus-within:border-[#D97062] transition-colors w-full sm:w-100">
             <input
               type="text"
               value={prefix}

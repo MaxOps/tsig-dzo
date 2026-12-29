@@ -126,7 +126,7 @@ export function PhraseScrollspyBanner({
                 aria-current={isActive ? 'true' : undefined}
                 className={`inline cursor-pointer border-0 bg-transparent p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500 ${
                   isActive
-                    ? 'text-[#000000]'
+                    ? 'text-[#1C1917] dark:text-[#F2EFE9]'
                     : 'text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300'
                 }`}
               >

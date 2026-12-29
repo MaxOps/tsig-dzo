@@ -29,6 +29,8 @@ interface DesktopPhraseScannerProps {
   analysis: AnalyzeResponse;
   selectedDicts: ReadonlyArray<ScannerLexiconId>;
   scriptDisplay: ScriptDisplay;
+  rankingMode: 'contextual' | 'lexicon';
+  onRankingModeChange: (mode: 'contextual' | 'lexicon') => void;
   bookmarkedSet: Set<string>;
   isAdmin: boolean;
   refreshKey?: number;
@@ -183,6 +185,8 @@ export function DesktopPhraseScanner({
   analysis,
   selectedDicts,
   scriptDisplay,
+  rankingMode,
+  onRankingModeChange,
   bookmarkedSet,
   isAdmin,
   refreshKey = 0,
@@ -192,7 +196,6 @@ export function DesktopPhraseScanner({
   onDeleteCustomEntry,
 }: DesktopPhraseScannerProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const [rankingMode, setRankingMode] = useState<'contextual' | 'lexicon'>('contextual');
   const [entriesMap, setEntriesMap] = useState<Record<string, EntryDetail>>({});
   const [loadingKeys, setLoadingKeys] = useState<Set<string>>(() => new Set());
   const [errorKeys, setErrorKeys] = useState<Record<string, string>>({});
@@ -409,7 +412,7 @@ export function DesktopPhraseScanner({
                 type="button"
                 aria-pressed={rankingMode === 'contextual'}
                 title="Rank definitions using grammar slot, cross-lexicon agreement, and surrounding context"
-                onClick={() => setRankingMode('contextual')}
+                onClick={() => onRankingModeChange('contextual')}
                 className={`transition-colors cursor-pointer ${
                   rankingMode === 'contextual'
                     ? 'font-medium text-[#1C1917] dark:text-[#F2EFE9] underline decoration-[#8B261D] dark:decoration-[#D97062] underline-offset-4'
@@ -425,7 +428,7 @@ export function DesktopPhraseScanner({
                 type="button"
                 aria-pressed={rankingMode === 'lexicon'}
                 title="Show definitions in original lexicon order"
-                onClick={() => setRankingMode('lexicon')}
+                onClick={() => onRankingModeChange('lexicon')}
                 className={`transition-colors cursor-pointer ${
                   rankingMode === 'lexicon'
                     ? 'font-medium text-[#1C1917] dark:text-[#F2EFE9] underline decoration-[#8B261D] dark:decoration-[#D97062] underline-offset-4'

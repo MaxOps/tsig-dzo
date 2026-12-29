@@ -22,6 +22,7 @@ import type {
 import {formatCompactSource} from '../lib/textParser';
 import {apiFetch} from '../lib/api';
 import {loadRecentPhrases, saveRecentPhrases} from '../lib/storage';
+import {buildPhraseRankingContext, rankSegmentSenses} from '../lib/contextRanking';
 import {EntryCanvas} from './EntryCanvas';
 import {DesktopPhraseScanner} from './DesktopPhraseScanner';
 
@@ -366,6 +367,7 @@ export function PhraseReaderView({
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [selectedSegment, setSelectedSegment] = useState<AnalysisSegment | null>(null);
   const [selectedSegmentIdx, setSelectedSegmentIdx] = useState<number | null>(null);
+  const [rankingMode, setRankingMode] = useState<'contextual' | 'lexicon'>('contextual');
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [loadingEntry, setLoadingEntry] = useState(false);
@@ -921,6 +923,17 @@ export function PhraseReaderView({
       (scopedEntry.dm?.length ?? 0)
     : 0;
 
+  const rankedSelectedSenses = useMemo(() => {
+    if (!scopedEntry || !selectedSegment || selectedSegmentIdx === null || rankingMode !== 'contextual') {
+      return [];
+    }
+    return rankSegmentSenses(
+      selectedSegment,
+      scopedEntry,
+      buildPhraseRankingContext(analysis?.segments ?? [], selectedSegmentIdx)
+    );
+  }, [analysis, rankingMode, scopedEntry, selectedSegment, selectedSegmentIdx]);
+
   const matchedCount =
     analysis?.segments.filter((s) => !s.isPunctuation && s.found).length ?? 0;
   const wordCount = analysis?.segments.filter((s) => !s.isPunctuation).length ?? 0;
@@ -1376,6 +1389,8 @@ export function PhraseReaderView({
             analysis={analysis}
             selectedDicts={selectedDicts}
             scriptDisplay={scriptDisplay}
+            rankingMode={rankingMode}
+            onRankingModeChange={setRankingMode}
             bookmarkedSet={bookmarkedSet}
             isAdmin={isAdmin}
             refreshKey={dmRefreshKey}
@@ -1478,12 +1493,43 @@ export function PhraseReaderView({
               <h2 className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095]">
                 Word-by-word breakdown
               </h2>
-              <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
-                {analysis.exactMatch && wordCount === 1
-                  ? 'Exact match · '
-                  : ''}
-                {matchedCount} of {wordCount} segments matched
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                {matchedCount > 0 && (
+                  <div role="group" aria-label="Definition ordering" className="flex items-center gap-1.5 text-xs">
+                    <button
+                      type="button"
+                      aria-pressed={rankingMode === 'contextual'}
+                      onClick={() => setRankingMode('contextual')}
+                      className={`cursor-pointer ${
+                        rankingMode === 'contextual'
+                          ? 'font-medium text-[#1C1917] dark:text-[#F2EFE9] underline decoration-[#8B261D] dark:decoration-[#D97062] underline-offset-4'
+                          : 'text-[#6E655D] dark:text-[#A8A095]'
+                      }`}
+                    >
+                      Contextual
+                    </button>
+                    <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">/</span>
+                    <button
+                      type="button"
+                      aria-pressed={rankingMode === 'lexicon'}
+                      onClick={() => setRankingMode('lexicon')}
+                      className={`cursor-pointer ${
+                        rankingMode === 'lexicon'
+                          ? 'font-medium text-[#1C1917] dark:text-[#F2EFE9] underline decoration-[#8B261D] dark:decoration-[#D97062] underline-offset-4'
+                          : 'text-[#6E655D] dark:text-[#A8A095]'
+                      }`}
+                    >
+                      Lexicon
+                    </button>
+                  </div>
+                )}
+                <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
+                  {analysis.exactMatch && wordCount === 1
+                    ? 'Exact match · '
+                    : ''}
+                  {matchedCount} of {wordCount} segments matched
+                </span>
+              </div>
             </div>
 
             <div
@@ -1558,7 +1604,11 @@ export function PhraseReaderView({
                       }
                     >
                       {seg.found
-                        ? seg.ryPreview ||
+                        ? isSelected &&
+                          rankingMode === 'contextual' &&
+                          rankedSelectedSenses.length > 0
+                          ? rankedSelectedSenses[0].displayText
+                          : seg.ryPreview ||
                           seg.iwPreview ||
                           seg.e84Preview ||
                           seg.tcmPreview ||
@@ -1710,6 +1760,27 @@ export function PhraseReaderView({
                   </button>
                 )}
               </div>
+              {rankingMode === 'contextual' && rankedSelectedSenses.length > 0 && (
+                <div className="px-0 py-3 border-b border-stone-200/80 dark:border-stone-800/80">
+                  <div className="text-[10.5px] font-medium uppercase tracking-wide text-[#8B261D] dark:text-[#E28376] mb-1">
+                    Context-ranked
+                  </div>
+                  <div
+                    className={
+                      rankedSelectedSenses[0].isTibetanOnly
+                        ? 'font-tibetan text-[15px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9]'
+                        : 'text-sm leading-[1.6] text-[#292524] dark:text-[#E7E2D9]'
+                    }
+                  >
+                    {rankedSelectedSenses[0].displayText}
+                  </div>
+                  {rankedSelectedSenses[0].reasons.length > 0 && (
+                    <div className="mt-1 text-[10.5px] text-[#6E655D] dark:text-[#A8A095]">
+                      {rankedSelectedSenses[0].reasons.join(' · ')}
+                    </div>
+                  )}
+                </div>
+              )}
               <EntryCanvas
                 entry={scopedEntryMissing ? null : scopedEntry}
                 loading={loadingEntry}

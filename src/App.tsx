@@ -336,13 +336,19 @@ export default function App() {
     };
   }, [query, dictFilter, fetchEntry]);
 
-  // Reveal primary header on scroll up, hide on scroll down past header height
+  // In Phrases, keep the primary navigation tucked away while the phrase
+  // scrollspy takes over. Other views retain the normal reveal-on-scroll-up behavior.
   useEffect(() => {
     lastScrollYRef.current = Math.max(window.scrollY, 0);
     const handleScroll = () => {
       const currentY = Math.max(window.scrollY, 0);
       if (currentY <= 60) {
         setHeaderVisible(true);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+      if (activeView === 'reader') {
+        setHeaderVisible(false);
         lastScrollYRef.current = currentY;
         return;
       }
@@ -353,7 +359,7 @@ export default function App() {
     };
     window.addEventListener('scroll', handleScroll, {passive: true});
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [activeView]);
 
   useEffect(() => {
     setHeaderVisible(true);

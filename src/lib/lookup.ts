@@ -48,6 +48,54 @@ export function getLetterBucket(wylieLower: string): string {
   return 'other';
 }
 
+export const TIBETAN_ALPHABET = [
+  'ཀ', 'ཁ', 'ག', 'ང',
+  'ཅ', 'ཆ', 'ཇ', 'ཉ',
+  'ཏ', 'ཐ', 'ད', 'ན',
+  'པ', 'ཕ', 'བ', 'མ',
+  'ཙ', 'ཚ', 'ཛ', 'ཝ',
+  'ཞ', 'ཟ', 'འ', 'ཡ',
+  'ར', 'ལ', 'ཤ', 'ས',
+  'ཧ', 'ཨ',
+] as const;
+
+export const TIBETAN_LETTER_TO_WYLIE_BUCKETS: Readonly<Record<string, string[]>> = {
+  'ཀ': ['k'],
+  'ཁ': ['k'],
+  'ག': ['g'],
+  'ང': ['n'],
+  'ཅ': ['c'],
+  'ཆ': ['c'],
+  'ཇ': ['j'],
+  'ཉ': ['n'],
+  'ཏ': ['t'],
+  'ཐ': ['t'],
+  'ད': ['d'],
+  'ན': ['n'],
+  'པ': ['p'],
+  'ཕ': ['p'],
+  'བ': ['b'],
+  'མ': ['m'],
+  'ཙ': ['t'],
+  'ཚ': ['t'],
+  'ཛ': ['d'],
+  'ཝ': ['w', 'v'],
+  'ཞ': ['z'],
+  'ཟ': ['z'],
+  'འ': ["'"],
+  'ཡ': ['y'],
+  'ར': ['r'],
+  'ལ': ['l'],
+  'ཤ': ['s'],
+  'ས': ['s'],
+  'ཧ': ['h'],
+  'ཨ': ['a', 'e', 'i', 'o', 'u'],
+};
+
+export function isTibetanAlphabetLetter(letter: string): boolean {
+  return Object.prototype.hasOwnProperty.call(TIBETAN_LETTER_TO_WYLIE_BUCKETS, letter);
+}
+
 export function extractCrossRefTerms(definitions: string[]): string[] {
   const found = new Set<string>();
   const crossRefRegex = /\{([^}]+)\}/g;

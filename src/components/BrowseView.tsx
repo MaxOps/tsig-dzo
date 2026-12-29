@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import type {BrowseResponse, DictFilter, LexiconMeta, ScriptDisplay} from '../types';
 import {formatCompactSource} from '../lib/textParser';
+import {TIBETAN_ALPHABET} from '../lib/lookup';
 import {apiFetch} from '../lib/api';
 import {LexiconSourcePill} from './LexiconSourcePill';
 
@@ -11,16 +12,29 @@ interface BrowseViewProps {
   onSelectTerm: (wylie: string) => void;
 }
 
+type AlphabetMode = 'english' | 'tibetan';
+
 const LETTERS = ["'", ...'abcdefghijklmnopqrstuvwxyz'.split('')];
 const PAGE_SIZE = 48;
 
 export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps) {
-  const [letter, setLetter] = useState<string>('r');
+  const [alphabetMode, setAlphabetMode] = useState<AlphabetMode>('english');
+  const [englishLetter, setEnglishLetter] = useState<string>('r');
+  const [tibetanLetter, setTibetanLetter] = useState<string>('ཀ');
   const [dict, setDict] = useState<DictFilter>('shared');
   const [prefix, setPrefix] = useState('');
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<BrowseResponse | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const letter = alphabetMode === 'tibetan' ? tibetanLetter : englishLetter;
+
+  const handleModeChange = (nextMode: AlphabetMode) => {
+    if (nextMode === alphabetMode) return;
+    setAlphabetMode(nextMode);
+    setPrefix('');
+    setOffset(0);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,41 +73,100 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
-      <div className="pb-6 border-b border-stone-200 dark:border-stone-800">
-        <p className="text-xs tracking-wide text-[#6E655D] dark:text-[#A8A095] mb-2">
-          Alphabetical Wylie index
-        </p>
-        <h1 className="font-display text-[clamp(2rem,3.5vw,2.75rem)] leading-[1.15] text-[#1C1917] dark:text-[#F2EFE9]">
-          Browse all four lexicons
-        </h1>
+      <div className="pb-6 border-b border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="text-xs tracking-wide text-[#6E655D] dark:text-[#A8A095] mb-2">
+            {alphabetMode === 'tibetan'
+              ? 'Tibetan script alphabet index · གསལ་བྱེད་སུམ་ཅུ'
+              : 'Alphabetical Wylie index'}
+          </p>
+          <h1 className="font-display text-[clamp(2rem,3.5vw,2.75rem)] leading-[1.15] text-[#1C1917] dark:text-[#F2EFE9]">
+            Browse all four lexicons
+          </h1>
+        </div>
+
+        {/* English / Tibetan Alphabet Toggle */}
+        <div
+          role="group"
+          aria-label="Alphabet script"
+          className="inline-flex items-center self-start sm:self-auto p-1 rounded-lg bg-stone-100 dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800"
+        >
+          <button
+            type="button"
+            aria-pressed={alphabetMode === 'english'}
+            onClick={() => handleModeChange('english')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+              alphabetMode === 'english'
+                ? 'bg-white dark:bg-[#2A2520] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
+                : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
+            }`}
+          >
+            English
+          </button>
+          <button
+            type="button"
+            aria-pressed={alphabetMode === 'tibetan'}
+            onClick={() => handleModeChange('tibetan')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              alphabetMode === 'tibetan'
+                ? 'bg-white dark:bg-[#2A2520] text-[#1C1917] dark:text-[#F2EFE9] shadow-xs'
+                : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9]'
+            }`}
+          >
+            <span>Tibetan</span>
+            <span className="font-tibetan text-[13px] leading-none opacity-80">ཀ–ཨ</span>
+          </button>
+        </div>
       </div>
 
       {/* Letter Rail */}
       <div className="py-5 border-b border-stone-200 dark:border-stone-800 flex flex-wrap items-center gap-1">
-        {LETTERS.map((ltr) => {
-          const count = meta?.letterCounts?.[ltr] ?? 0;
-          if (count === 0 && meta) return null;
-          const active = letter === ltr;
-          return (
-            <button
-              key={ltr}
-              type="button"
-              onClick={() => {
-                setLetter(ltr);
-                setPrefix('');
-                setOffset(0);
-              }}
-              title={`${count.toLocaleString()} headwords`}
-              className={`w-9 h-9 text-sm font-display font-semibold rounded transition-colors uppercase cursor-pointer ${
-                active
-                  ? 'bg-[#8B261D] text-white dark:bg-[#D97062] dark:text-[#141210]'
-                  : 'text-[#44403C] dark:text-[#C8C0B4] hover:bg-stone-200/70 dark:hover:bg-stone-800'
-              }`}
-            >
-              {ltr}
-            </button>
-          );
-        })}
+        {alphabetMode === 'english'
+          ? LETTERS.map((ltr) => {
+              const count = meta?.letterCounts?.[ltr] ?? 0;
+              if (count === 0 && meta) return null;
+              const active = englishLetter === ltr;
+              return (
+                <button
+                  key={ltr}
+                  type="button"
+                  onClick={() => {
+                    setEnglishLetter(ltr);
+                    setPrefix('');
+                    setOffset(0);
+                  }}
+                  title={`${count.toLocaleString()} headwords`}
+                  className={`w-9 h-9 text-sm font-display font-semibold rounded transition-colors uppercase cursor-pointer ${
+                    active
+                      ? 'bg-[#8B261D] text-white dark:bg-[#D97062] dark:text-[#141210]'
+                      : 'text-[#44403C] dark:text-[#C8C0B4] hover:bg-stone-200/70 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  {ltr}
+                </button>
+              );
+            })
+          : TIBETAN_ALPHABET.map((ltr) => {
+              const active = tibetanLetter === ltr;
+              return (
+                <button
+                  key={ltr}
+                  type="button"
+                  onClick={() => {
+                    setTibetanLetter(ltr);
+                    setPrefix('');
+                    setOffset(0);
+                  }}
+                  className={`w-10 h-10 font-tibetan text-[19px] leading-none flex items-center justify-center rounded transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#8B261D] text-white dark:bg-[#D97062] dark:text-[#141210]'
+                      : 'text-[#44403C] dark:text-[#C8C0B4] hover:bg-stone-200/70 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  {ltr}
+                </button>
+              );
+            })}
       </div>
 
       {/* Narrow Prefix & Pagination Summary */}
@@ -107,8 +180,16 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
                 setPrefix(e.target.value);
                 setOffset(0);
               }}
-              placeholder={`Filter prefix under "${letter}"…`}
-              aria-label={`Filter prefix under "${letter}"`}
+              placeholder={
+                alphabetMode === 'tibetan'
+                  ? `Filter under "${letter}" (Tibetan or Wylie)…`
+                  : `Filter prefix under "${letter}"…`
+              }
+              aria-label={
+                alphabetMode === 'tibetan'
+                  ? `Filter under "${letter}" (Tibetan or Wylie)`
+                  : `Filter prefix under "${letter}"`
+              }
               className="flex-1 min-w-0 py-2 text-sm bg-transparent border-0 text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-stone-400 focus:outline-none"
             />
             <LexiconSourcePill

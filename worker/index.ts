@@ -26,8 +26,10 @@ import {
   containsTibetan,
   extractCrossRefTerms,
   getLetterBucket,
+  isTibetanAlphabetLetter,
   normalizeForLookup,
   parseActiveDicts,
+  TIBETAN_LETTER_TO_WYLIE_BUCKETS,
   toWylieFromInput,
   type LexiconSource,
 } from '../src/lib/lookup';
@@ -1923,31 +1925,75 @@ export default {
       }
 
       if (pathname === '/api/browse') {
-        const letter = (searchParams.get('letter') ?? 'a').toLowerCase();
+        const rawLetter = (searchParams.get('letter') ?? 'a').trim();
+        const isTibetanLetter = isTibetanAlphabetLetter(rawLetter);
+        const letter = isTibetanLetter ? rawLetter : rawLetter.toLowerCase();
         const dict = ((searchParams.get('dict') ?? 'all') as DictFilter) || 'all';
-        const prefix = (searchParams.get('prefix') ?? '').trim().toLowerCase();
+        const rawPrefix = (searchParams.get('prefix') ?? '').trim();
+        const prefixIsTibetan = containsTibetan(rawPrefix);
+        const prefixLower = rawPrefix.toLowerCase();
+        const prefixWylieLower = prefixIsTibetan
+          ? toWylieFromInput(rawPrefix, ewts).toLowerCase()
+          : prefixLower;
         const limit = Math.min(120, Math.max(1, Number(searchParams.get('limit')) || 48));
         const offset = Math.max(0, Number(searchParams.get('offset')) || 0);
+
+        const nextTibetanChar = isTibetanLetter
+          ? String.fromCharCode(letter.charCodeAt(0) + 1)
+          : '';
 
         let builtInTotal = 0;
         let combined: SearchHit[] = [];
         if (dict !== 'dm') {
           const dictClause = dictWhereClause(dict, 'e');
-          const whereParts = ['e.letter = ?', dictClause];
-          const params: unknown[] = [letter];
+          const whereParts: string[] = [];
+          const params: unknown[] = [];
 
-          if (prefix) {
-            whereParts.push('e.wylie_lower >= ? AND e.wylie_lower < ?');
-            params.push(prefix, prefix + '\uffff');
+          if (isTibetanLetter) {
+            const buckets = TIBETAN_LETTER_TO_WYLIE_BUCKETS[letter] ?? [];
+            const placeholders = buckets.map(() => '?').join(',');
+            whereParts.push(`e.letter IN (${placeholders})`);
+            params.push(...buckets);
+            whereParts.push('e.tibetan >= ? AND e.tibetan < ?');
+            params.push(letter, nextTibetanChar);
+          } else {
+            whereParts.push('e.letter = ?');
+            params.push(letter);
+          }
+          whereParts.push(dictClause);
+
+          if (rawPrefix) {
+            if (prefixIsTibetan) {
+              if (prefixWylieLower) {
+                whereParts.push(
+                  '((e.tibetan >= ? AND e.tibetan < ?) OR (e.wylie_lower >= ? AND e.wylie_lower < ?))'
+                );
+                params.push(
+                  rawPrefix,
+                  rawPrefix + '\uffff',
+                  prefixWylieLower,
+                  prefixWylieLower + '\uffff'
+                );
+              } else {
+                whereParts.push('e.tibetan >= ? AND e.tibetan < ?');
+                params.push(rawPrefix, rawPrefix + '\uffff');
+              }
+            } else {
+              whereParts.push('e.wylie_lower >= ? AND e.wylie_lower < ?');
+              params.push(prefixLower, prefixLower + '\uffff');
+            }
           }
           const whereSql = whereParts.join(' AND ');
+          const orderSql = isTibetanLetter
+            ? 'e.tibetan ASC, e.wylie_lower ASC'
+            : 'e.wylie_lower ASC';
 
           const [countRow, pageRes] = await Promise.all([
             env.DB.prepare(`SELECT COUNT(*) AS total FROM entries e WHERE ${whereSql}`)
               .bind(...params)
               .first<{total: number}>(),
             env.DB.prepare(
-              `SELECT ${SUMMARY_COLS} FROM entries e WHERE ${whereSql} ORDER BY e.wylie_lower ASC LIMIT ? OFFSET ?`
+              `SELECT ${SUMMARY_COLS} FROM entries e WHERE ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`
             )
               .bind(...params, limit, offset)
               .all<DbEntrySummary>(),
@@ -1958,13 +2004,41 @@ export default {
 
         if (dict === 'all' || dict === 'dm') {
           try {
-            const dmWhere = prefix
-              ? 'letter = ? AND wylie_lower >= ? AND wylie_lower < ?'
-              : 'letter = ?';
-            const dmParams = prefix ? [letter, prefix, prefix + '\uffff'] : [letter];
+            const dmWhereParts: string[] = [];
+            const dmParams: unknown[] = [];
+            if (isTibetanLetter) {
+              dmWhereParts.push('tibetan >= ? AND tibetan < ?');
+              dmParams.push(letter, nextTibetanChar);
+            } else {
+              dmWhereParts.push('letter = ?');
+              dmParams.push(letter);
+            }
+            if (rawPrefix) {
+              if (prefixIsTibetan) {
+                if (prefixWylieLower) {
+                  dmWhereParts.push(
+                    '((tibetan >= ? AND tibetan < ?) OR (wylie_lower >= ? AND wylie_lower < ?))'
+                  );
+                  dmParams.push(
+                    rawPrefix,
+                    rawPrefix + '\uffff',
+                    prefixWylieLower,
+                    prefixWylieLower + '\uffff'
+                  );
+                } else {
+                  dmWhereParts.push('tibetan >= ? AND tibetan < ?');
+                  dmParams.push(rawPrefix, rawPrefix + '\uffff');
+                }
+              } else {
+                dmWhereParts.push('wylie_lower >= ? AND wylie_lower < ?');
+                dmParams.push(prefixLower, prefixLower + '\uffff');
+              }
+            }
+            const dmWhere = dmWhereParts.join(' AND ');
+            const dmOrder = isTibetanLetter ? 'tibetan ASC, wylie_lower ASC' : 'wylie_lower ASC';
             const dmRes = await env.DB.prepare(
               `SELECT wylie, wylie_lower, tibetan, letter, syllable_count, source, definition, preview, created_at
-               FROM custom_entries WHERE ${dmWhere} ORDER BY wylie_lower ASC LIMIT ? OFFSET ?`
+               FROM custom_entries WHERE ${dmWhere} ORDER BY ${dmOrder} LIMIT ? OFFSET ?`
             )
               .bind(...dmParams, dict === 'dm' ? limit : 20, dict === 'dm' ? offset : 0)
               .all<DbCustomEntry>();
@@ -1994,7 +2068,15 @@ export default {
                 ...combined,
                 ...dmRes.results.map((r) => customRowToSearchHit(r, 'exact')),
               ]
-                .sort((a, b) => a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase()))
+                .sort((a, b) =>
+                  isTibetanLetter
+                    ? a.tibetan < b.tibetan
+                      ? -1
+                      : a.tibetan > b.tibetan
+                      ? 1
+                      : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+                    : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+                )
                 .slice(0, limit);
             }
           } catch {

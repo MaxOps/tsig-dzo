@@ -24,8 +24,10 @@ import {
   containsTibetan,
   extractCrossRefTerms,
   getLetterBucket,
+  isTibetanAlphabetLetter,
   normalizeForLookup,
   parseActiveDicts,
+  TIBETAN_LETTER_TO_WYLIE_BUCKETS,
   toWylieFromInput,
   type LexiconSource,
 } from './src/lib/lookup.ts';
@@ -81,6 +83,7 @@ interface CustomDmEntry {
 interface LexiconRecord {
   wylie: string;
   wylieLower: string;
+  tibetan?: string;
   ry: string[];
   iw: string[];
   e84Dict: string[];
@@ -2073,36 +2076,93 @@ async function startServer() {
   });
 
   app.get('/api/browse', (req, res) => {
-    const letter = String(req.query.letter ?? 'a').toLowerCase();
+    const rawLetter = String(req.query.letter ?? 'a').trim();
+    const isTibetanLetter = isTibetanAlphabetLetter(rawLetter);
+    const letter = isTibetanLetter ? rawLetter : rawLetter.toLowerCase();
     const dict = (String(req.query.dict ?? 'all') as DictFilter) || 'all';
-    const prefix = String(req.query.prefix ?? '').trim().toLowerCase();
+    const rawPrefix = String(req.query.prefix ?? '').trim();
+    const prefixIsTibetan = containsTibetan(rawPrefix);
+    const prefixLower = rawPrefix.toLowerCase();
+    const prefixWylieLower = prefixIsTibetan
+      ? toWylieFromInput(rawPrefix, ewts).toLowerCase()
+      : prefixLower;
     const limit = Math.min(120, Math.max(1, Number(req.query.limit) || 48));
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
-    const bucket = store.letterBuckets.get(letter) ?? [];
+    const getRecordTibetan = (rec: LexiconRecord): string => {
+      if (rec.tibetan === undefined) {
+        rec.tibetan = toTibetan(rec.wylie);
+      }
+      return rec.tibetan;
+    };
+
+    const matchesPrefix = (wylieLower: string, tibetan: string): boolean => {
+      if (!rawPrefix) return true;
+      if (prefixIsTibetan) {
+        return (
+          tibetan.startsWith(rawPrefix) ||
+          (Boolean(prefixWylieLower) && wylieLower.startsWith(prefixWylieLower))
+        );
+      }
+      return wylieLower.startsWith(prefixLower);
+    };
+
+    const bucket: LexiconRecord[] = isTibetanLetter
+      ? (TIBETAN_LETTER_TO_WYLIE_BUCKETS[letter] ?? []).flatMap(
+          (b) => store.letterBuckets.get(b) ?? []
+        )
+      : store.letterBuckets.get(letter) ?? [];
+
     const builtInHits =
       dict === 'dm'
         ? []
         : bucket
             .filter((rec) => {
               if (!matchesDictFilter(rec, dict)) return false;
-              if (prefix && !rec.wylieLower.startsWith(prefix)) return false;
+              if (isTibetanLetter) {
+                const tib = getRecordTibetan(rec);
+                if (!tib.startsWith(letter)) return false;
+                return matchesPrefix(rec.wylieLower, tib);
+              }
+              if (rawPrefix) {
+                const tib = prefixIsTibetan ? getRecordTibetan(rec) : '';
+                return matchesPrefix(rec.wylieLower, tib);
+              }
               return true;
             })
             .map((rec) => toSearchHit(rec, dict, 'exact'));
 
     let combined: SearchHit[] = builtInHits;
+    if (isTibetanLetter && combined.length > 1) {
+      combined.sort((a, b) =>
+        a.tibetan < b.tibetan
+          ? -1
+          : a.tibetan > b.tibetan
+          ? 1
+          : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+      );
+    }
+
     if (dict === 'all' || dict === 'dm') {
       const dmHits = Array.from(customDmEntries.values())
         .filter((dm) => {
-          if (dm.letter !== letter) return false;
-          if (prefix && !dm.wylieLower.startsWith(prefix)) return false;
-          return true;
+          if (isTibetanLetter) {
+            if (!dm.tibetan.startsWith(letter)) return false;
+          } else if (dm.letter !== letter) {
+            return false;
+          }
+          return matchesPrefix(dm.wylieLower, dm.tibetan);
         })
         .map((dm) => customDmToSearchHit(dm, 'exact'));
       if (dmHits.length > 0) {
         combined = [...builtInHits, ...dmHits].sort((a, b) =>
-          a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+          isTibetanLetter
+            ? a.tibetan < b.tibetan
+              ? -1
+              : a.tibetan > b.tibetan
+              ? 1
+              : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+            : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
         );
       }
     }

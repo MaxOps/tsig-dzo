@@ -215,6 +215,7 @@ export interface AnalysisSegment {
 }
 
 export interface AnalyzeResponse {
+  segmenter?: 'dp' | 'actib';
   original: string;
   normalizedWylie: string;
   fullTibetan: string;

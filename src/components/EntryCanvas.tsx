@@ -250,7 +250,7 @@ export function EntryCanvas({
           <div className="flex flex-wrap items-baseline gap-x-3">
             {showTibetan && (
               <h1 style={{ lineHeight: "32px", fontSize: "32px" }}
-                className={`font-tibetan font-tibetan-heading font-normal text-[#1C1917] dark:text-[#F2EFE9] break-words ${
+                className={`font-tibetan font-tibetan-heading font-normal text-[#1C1917] dark:text-[#F2EFE9] wrap-break-word ${
                   compactHeader
                     ? 'text-[clamp(1.375rem,2vw,1.75rem)]'
                     : 'text-[clamp(1.75rem,3vw,2.5rem)]'
@@ -319,7 +319,7 @@ export function EntryCanvas({
               {entry.ry.map((def, idx) => (
                 <div key={idx} className={entry.ry.length > 1 ? 'flex gap-3.5' : ''}>
                   {entry.ry.length > 1 && (
-                    <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[5px] shrink-0 w-5">
+                    <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-1.25 shrink-0 w-5">
                       {idx + 1}.
                     </span>
                   )}
@@ -407,7 +407,7 @@ export function EntryCanvas({
                 {entry.e84Entries.map((item, idx) => (
                   <div key={idx} className={entry.e84Entries.length > 1 ? 'flex gap-3.5' : ''}>
                     {entry.e84Entries.length > 1 && (
-                      <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[5px] shrink-0 w-5">
+                      <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-1.25 shrink-0 w-5">
                         {idx + 1}.
                       </span>
                     )}
@@ -512,7 +512,7 @@ export function EntryCanvas({
               {entry.tcm.map((def, idx) => (
                 <div key={idx} className={entry.tcm.length > 1 ? 'flex gap-3.5' : ''}>
                   {entry.tcm.length > 1 && (
-                    <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[8px] shrink-0 w-5">
+                    <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-2 shrink-0 w-5">
                       {idx + 1}.
                     </span>
                   )}
@@ -585,7 +585,7 @@ export function EntryCanvas({
                 return (
                   <div key={idx} className={entry.verb!.length > 1 ? 'flex gap-3.5' : ''}>
                     {entry.verb!.length > 1 && (
-                      <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-[5px] shrink-0 w-5">
+                      <span className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] tabular-nums pt-1.25 shrink-0 w-5">
                         {idx + 1}.
                       </span>
                     )}

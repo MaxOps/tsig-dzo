@@ -214,7 +214,7 @@ export function LexiconSourcePill({value, onChange}: LexiconSourcePillProps) {
           role="listbox"
           aria-label="Lexicon source"
           onKeyDown={handleMenuKeyDown}
-          className="absolute right-0 top-[calc(100%+8px)] z-40 min-w-[248px] py-1 bg-white dark:bg-[#1E1B18] border border-stone-200 dark:border-stone-700 rounded-lg shadow-lg"
+          className="absolute right-0 top-[calc(100%+8px)] z-40 min-w-62 py-1 bg-white dark:bg-[#1E1B18] border border-stone-200 dark:border-stone-700 rounded-lg shadow-lg"
         >
           {DICT_SOURCE_OPTIONS.map((opt, idx) => {
             const selected = opt.id === value;

@@ -38,8 +38,11 @@ const CONVERB_FORMS = new Set([
 const CLOSED_CLASS_BOUNDARIES = new Set([
   ...CASE_PARTICLES,
   'ni', 'kyang', 'yang', "'ang", 'ces', 'zhes', 'shes', 'shog',
-  'ma', 'mi', 'med', 'min', 'pa', 'ba', 'rnams', 'dag',
-  'tsho', 'nyid', 'kho', 'tsam', 'cig', 'shig', 'zhig',
+  'ma', 'mi', 'med', 'min', 'pa', 'ba', 'mkhan', 'tshul', 'sa', 'rgyu', 'thabs', 'lugs',
+  'rnams', 'dag', 'tsho', 'nyid', 'kho', 'tsam', 'cig', 'shig', 'zhig',
+  'te', 'ste', 'de', 'zhing', 'cing', 'shing', 'rung', 'kyin', 'gyin', 'gin', 'pas', 'bas',
+  'sam', 'nam', 'dam', 'gam', 'ngam', 'tam', 'ram', 'lam', 'bam', 'mam',
+  'so', 'to', 'do', 'no', 'ngo', 'ro', 'lo', 'go', 'bo', 'mo',
 ]);
 
 // Multi-syllable grammatical/adverbial expressions which are lexical units
@@ -50,7 +53,7 @@ const LEXICALIZED_FUNCTION_WORDS = new Set([
   'de nas', 'des na', 'de bas na', 'de lta bas na', 'de bzhin du',
   'gal te', 'gal te na', "'o na", "'on kyang", "'on te",
   'lta bu', 'lta bar', 'ji srid', 'ci srid', 'ji snyed', 'ga re',
-  'la la', 'so so', 're re', 'gnyi ga', 'thams cad',
+  'la la', 'so so', 're re', 'gnyi ga', 'thams cad', 'kho na',
 ]);
 
 /**

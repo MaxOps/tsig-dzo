@@ -405,6 +405,7 @@ export function PhraseReaderView({
   useEffect(() => {
     if (!isActive || !analysis) {
       setScrolledPastInput(false);
+      setIsScrollingUp(false);
       setActiveBannerSegIdx(null);
       return;
     }
@@ -419,7 +420,11 @@ export function PhraseReaderView({
     const updateScrollspy = () => {
       const currentY = Math.max(window.scrollY, 0);
       const scrollDelta = currentY - previousScrollYRef.current;
-      setIsScrollingUp(currentY > 60 && scrollDelta < -2);
+      if (currentY <= 60) {
+        setIsScrollingUp(false);
+      } else if (Math.abs(scrollDelta) > 2) {
+        setIsScrollingUp(scrollDelta < 0);
+      }
       previousScrollYRef.current = currentY;
 
       const inputEl = phraseInputRef.current;

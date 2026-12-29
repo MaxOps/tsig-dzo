@@ -151,6 +151,8 @@ interface AnalysisSegment {
   morphology?: MorphologyTag;
   syntax?: SyntaxHint;
   verbInfo?: SegmentVerbInfo;
+  sentenceBoundaryAfter?: boolean;
+  sentenceBoundaryRule?: string;
 }
 
 const ewts = new EwtsConverter();

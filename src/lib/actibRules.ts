@@ -37,7 +37,7 @@ const CONVERB_FORMS = new Set([
 
 const CLOSED_CLASS_BOUNDARIES = new Set([
   ...CASE_PARTICLES,
-  'ni', 'kyang', 'yang', "'ang", 'ces', 'zhes', 'shes', 'shog',
+  'ni', 'kyang', 'yang', "'ang", "'am", "'o", 'ces', 'zhes', 'shes', 'shog',
   'ma', 'mi', 'med', 'min', 'pa', 'ba', 'mkhan', 'tshul', 'sa', 'rgyu', 'thabs', 'lugs',
   'rnams', 'dag', 'tsho', 'nyid', 'kho', 'tsam', 'cig', 'shig', 'zhig',
   'te', 'ste', 'de', 'zhing', 'cing', 'shing', 'rung', 'kyin', 'gyin', 'gin', 'pas', 'bas',

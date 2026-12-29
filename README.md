@@ -94,7 +94,7 @@ All endpoints are served by `server.ts`:
 | `GET /api/meta` | Returns exact corpus counts (including Verbinator), per-letter counts, and featured terms |
 | `GET /api/search?q=&mode=&dict=&limit=&offset=` | Searches by auto-detected mode, Wylie/Tibetan, or English (`dict`: `all`, `ry`, `iw`, `84000`, `tcm`, `verb`, `shared`) |
 | `GET /api/entry?wylie=` | Returns full RY, IW, 84000, TCM (Tibetan script), and Verbinator definitions, parsed verb forms and syntax data, Sanskrit equivalents, Tibetan Unicode, resolved cross-references, component terms, and related compounds |
-| `GET /api/analyze?text=&dicts=&segmenter=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`, `tcm`, `verb`). Optional `segmenter=actib` uses Botok/ACTib cuts (Express only) |
+| `GET /api/analyze?text=&dicts=&segmenter=` | Segments a Tibetan Unicode or Wylie phrase against selected lexicons (`dicts`: comma-separated `ry`, `iw`, `84000`, `tcm`, `verb`). Optional `segmenter=actib` uses deterministic ACTIB-inspired segmentation and grammar rules in both Express and Workers |
 | `GET /api/browse?letter=&dict=&prefix=&limit=&offset=` | Paginated alphabetical browse |
 | `POST /api/explain` | Proxies Dharmamitra's public translation API for passage translations and key-term explanations (requires no API key) |
 

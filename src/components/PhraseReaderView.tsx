@@ -78,14 +78,9 @@ const EXAMPLE_PASSAGES = [
     wylie: "'di skad bdag gis thos pa dus gcig na/",
   },
   {
-    label: 'Nature of mind',
-    tibetan: 'སེམས་ཀྱི་རང་བཞིན་འོད་གསལ་བ།',
-    wylie: "sems kyi rang bzhin 'od gsal ba/",
-  },
-  {
-    label: 'Three kayas & union',
-    tibetan: 'སྣང་སྟོང་ཟུང་དུ་འཇུག་པའི་རིག་པ།',
-    wylie: "snang stong zung du 'jug pa'i rig pa/",
+    label: 'The best guide',
+    tibetan: 'དགེ་བའི་བཤེས་གཉེན་གྱི་མཆོག་མཚང་ལ་རྒོལ་བ་ཡིན། །གདམས་ངག་གི་མཆོག་མཚང་ཐོག་ཏུ་འབེབས་པ་ཡིན།',
+    wylie: "dge ba'i bshes gnyen gyi mchog mtshang la rgol ba yin/_/gdams ngag gi mchog mtshang thog tu 'bebs pa yin/_/",
   },
 ];
 
@@ -1010,16 +1005,16 @@ export function PhraseReaderView({
                 void runAnalysis(input, selectedDicts, {segmenter: method, preserveExplain: true});
               }
             }}
-            className="relative inline-flex h-7 w-[108px] shrink-0 items-center rounded-full border border-stone-300 bg-stone-100 p-0.5 text-[11px] font-medium transition-colors cursor-pointer dark:border-stone-600 dark:bg-stone-800"
+            className="relative inline-flex h-7 w-27 shrink-0 items-center rounded-full border border-stone-300 bg-stone-100 p-0.5 text-[11px] font-medium transition-colors cursor-pointer dark:border-stone-600 dark:bg-stone-800"
           >
             <span
               aria-hidden="true"
-              className={`absolute top-0.5 bottom-0.5 w-[50px] rounded-full bg-stone-500 shadow-sm transition-transform dark:bg-stone-500 ${
-                segmenter === 'actib' ? 'translate-x-[54px]' : 'translate-x-0'
+              className={`absolute top-0.5 bottom-0.5 w-12.5 rounded-full bg-stone-500 shadow-sm transition-transform dark:bg-stone-500 ${
+                segmenter === 'actib' ? 'translate-x-13.5' : 'translate-x-0'
               }`}
             />
             <span
-              className={`relative z-10 w-[50px] text-center transition-colors ${
+              className={`relative z-10 w-12.5 text-center transition-colors ${
                 segmenter === 'dp'
                   ? 'text-white dark:text-white'
                   : 'text-[#57534E] dark:text-[#C8C0B4]'
@@ -1028,7 +1023,7 @@ export function PhraseReaderView({
               DP
             </span>
             <span
-              className={`relative z-10 w-[54px] text-center transition-colors ${
+              className={`relative z-10 w-13.5 text-center transition-colors ${
                 segmenter === 'actib'
                   ? 'text-white dark:text-white'
                   : 'text-[#57534E] dark:text-[#C8C0B4]'

@@ -38,11 +38,11 @@ This keeps lexical matching traceable to the selected dictionary sources instead
 - Lexical-lexeme boundaries: keep dictionary compounds intact while separating grammatical particles and clitics.
 - Case particle versus converb: the 13 documented morpheme groups are interpreted using the preceding token's verbal evidence.
 - Fused forms: demonstrative plus case endings and fused genitive, agentive, terminative, additive, question, and final particles.
-- Pronouns, demonstratives, focus and topic particles, question/final particles, quotatives, and imperatives.
+- Pronouns, demonstratives, plural and emphatic markers, quantifiers, focus and topic particles, question/final particles, quotatives, and imperatives.
 - Contextual disambiguations: `de` as semi-final only after a d-final form; `su` as terminative after an s-final form; `gyis` before `shig` as the imperative of `bgyid`.
 - Negation and verbal nominalizers, relator nouns, special verbs, and adverbial expressions.
 
-Rules record a grammatical function, rule identifier, and confidence on the relevant analysis segment. Ambiguous cases remain tentative rather than being treated as certain.
+Rules record a grammatical function, rule identifier, and confidence on the relevant analysis segment. Final and question particles also receive a sentence-boundary hint. Ambiguous cases remain tentative rather than being treated as certain.
 
 ## Sources and attribution
 

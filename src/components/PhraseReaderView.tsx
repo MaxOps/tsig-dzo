@@ -997,29 +997,6 @@ export function PhraseReaderView({
               );
             })}
           </div>
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="mr-1 text-[#6E655D] dark:text-[#A8A095]">Segmentation</span>
-            {(['dp', 'actib'] as const).map((method) => (
-              <button
-                key={method}
-                type="button"
-                aria-pressed={segmenter === method}
-                onClick={() => {
-                  setSegmenter(method);
-                  if (input.trim()) {
-                    void runAnalysis(input, selectedDicts, {segmenter: method, preserveExplain: true});
-                  }
-                }}
-                className={`px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
-                  segmenter === method
-                    ? 'bg-[#1C1917] text-[#FBF9F5] border-[#1C1917] dark:bg-[#F2EFE9] dark:text-[#141210] dark:border-[#F2EFE9]'
-                    : 'bg-transparent text-[#57534E] border-stone-200 hover:border-stone-400 dark:text-[#C8C0B4] dark:border-stone-700 dark:hover:border-stone-500'
-                }`}
-              >
-                {method === 'dp' ? 'DP' : 'ACTIB rules'}
-              </button>
-            ))}
-          </div>
         </div>
 
         <textarea
@@ -1033,25 +1010,68 @@ export function PhraseReaderView({
         />
 
         <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
-          {!input.trim() && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-              <span className="text-[#6E655D] dark:text-[#A8A095]">Examples:</span>
-              {EXAMPLE_PASSAGES.map((ex) => (
-                <button
-                  key={ex.label}
-                  type="button"
-                  onClick={() => {
-                    const chosen = scriptDisplay === 'wylie' ? ex.wylie : ex.tibetan;
-                    setInput(chosen);
-                    void runAnalysis(chosen);
-                  }}
-                  className="text-[#44403C] dark:text-[#C8C0B4] hover:text-[#8B261D] dark:hover:text-[#E28376] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 transition-colors cursor-pointer"
-                >
-                  {ex.label}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <button
+              type="button"
+              role="switch"
+              aria-label="Segmentation method"
+              aria-checked={segmenter === 'actib'}
+              title="Switch between DP and ACTIB segmentation"
+              onClick={() => {
+                const method = segmenter === 'dp' ? 'actib' : 'dp';
+                setSegmenter(method);
+                if (input.trim()) {
+                  void runAnalysis(input, selectedDicts, {segmenter: method, preserveExplain: true});
+                }
+              }}
+              className="relative inline-flex h-7 w-[108px] shrink-0 items-center rounded-full border border-stone-300 bg-stone-100 p-0.5 text-[11px] font-medium transition-colors cursor-pointer dark:border-stone-600 dark:bg-stone-800"
+            >
+              <span
+                aria-hidden="true"
+                className={`absolute top-0.5 bottom-0.5 w-[50px] rounded-full bg-[#1C1917] shadow-sm transition-transform dark:bg-[#F2EFE9] ${
+                  segmenter === 'actib' ? 'translate-x-[54px]' : 'translate-x-0'
+                }`}
+              />
+              <span
+                className={`relative z-10 w-[50px] text-center transition-colors ${
+                  segmenter === 'dp'
+                    ? 'text-[#FBF9F5] dark:text-[#141210]'
+                    : 'text-[#57534E] dark:text-[#C8C0B4]'
+                }`}
+              >
+                DP
+              </span>
+              <span
+                className={`relative z-10 w-[50px] text-center transition-colors ${
+                  segmenter === 'actib'
+                    ? 'text-[#FBF9F5] dark:text-[#141210]'
+                    : 'text-[#57534E] dark:text-[#C8C0B4]'
+                }`}
+              >
+                ACTIB
+              </span>
+            </button>
+
+            {!input.trim() && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                <span className="text-[#6E655D] dark:text-[#A8A095]">Examples:</span>
+                {EXAMPLE_PASSAGES.map((ex) => (
+                  <button
+                    key={ex.label}
+                    type="button"
+                    onClick={() => {
+                      const chosen = scriptDisplay === 'wylie' ? ex.wylie : ex.tibetan;
+                      setInput(chosen);
+                      void runAnalysis(chosen);
+                    }}
+                    className="text-[#44403C] dark:text-[#C8C0B4] hover:text-[#8B261D] dark:hover:text-[#E28376] underline decoration-stone-300 dark:decoration-stone-700 underline-offset-4 transition-colors cursor-pointer"
+                  >
+                    {ex.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             {input.trim() && (

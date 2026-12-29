@@ -354,6 +354,7 @@ export function PhraseReaderView({
   onAuthExpired,
 }: PhraseReaderViewProps) {
   const [input, setInput] = useState(EXAMPLE_PASSAGES[1].tibetan);
+  const [segmenter, setSegmenter] = useState<'dp' | 'actib'>('dp');
   const [selectedDicts, setSelectedDicts] = useState<LexiconId[]>([
     'ry',
     'iw',
@@ -575,7 +576,7 @@ export function PhraseReaderView({
   const runAnalysis = async (
     rawText: string,
     dicts: LexiconId[] = selectedDicts,
-    options?: {preserveExplain?: boolean; selectWylie?: string}
+    options?: {preserveExplain?: boolean; selectWylie?: string; segmenter?: 'dp' | 'actib'}
   ) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
@@ -599,6 +600,7 @@ export function PhraseReaderView({
       const params = new URLSearchParams({
         text: trimmed,
         dicts: dicts.join(','),
+        segmenter: options?.segmenter ?? segmenter,
       });
       const resp = await apiFetch(`/api/analyze?${params.toString()}`);
       if (!resp.ok) {
@@ -981,6 +983,29 @@ export function PhraseReaderView({
                 </button>
               );
             })}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="mr-1 text-[#6E655D] dark:text-[#A8A095]">Segmentation</span>
+            {(['dp', 'actib'] as const).map((method) => (
+              <button
+                key={method}
+                type="button"
+                aria-pressed={segmenter === method}
+                onClick={() => {
+                  setSegmenter(method);
+                  if (input.trim()) {
+                    void runAnalysis(input, selectedDicts, {segmenter: method, preserveExplain: true});
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                  segmenter === method
+                    ? 'bg-[#1C1917] text-[#FBF9F5] border-[#1C1917] dark:bg-[#F2EFE9] dark:text-[#141210] dark:border-[#F2EFE9]'
+                    : 'bg-transparent text-[#57534E] border-stone-200 hover:border-stone-400 dark:text-[#C8C0B4] dark:border-stone-700 dark:hover:border-stone-500'
+                }`}
+              >
+                {method === 'dp' ? 'DP' : 'ACTIB rules'}
+              </button>
+            ))}
           </div>
         </div>
 

@@ -38,7 +38,7 @@ const CONVERB_FORMS = new Set([
 const CLOSED_CLASS_BOUNDARIES = new Set([
   ...CASE_PARTICLES,
   'ni', 'kyang', 'yang', "'ang", 'ces', 'zhes', 'shes', 'shog',
-  'ma', 'mi', 'med', 'min', 'pa', 'ba', 'po', 'mo', 'rnams', 'dag',
+  'ma', 'mi', 'med', 'min', 'pa', 'ba', 'rnams', 'dag',
   'tsho', 'nyid', 'kho', 'tsam', 'cig', 'shig', 'zhig',
 ]);
 
@@ -95,7 +95,7 @@ const PRONOUNS = new Set([
   're re', 'gnyi ga',
 ]);
 const NEGATION = new Set(['ma', 'mi', 'med', 'min']);
-const NOMINALIZERS = new Set(['pa', 'ba', 'po', 'bo', 'mkhan', 'tshul', 'sa', 'rgyu', 'thabs', 'lugs']);
+const NOMINALIZERS = new Set(['pa', 'ba', 'mkhan', 'tshul', 'sa', 'rgyu', 'thabs', 'lugs']);
 const ADVERBS = new Set([
   'rab', 'shin', 'ches', 'cung', 'cung zad', 'rab tu', 'shin tu',
   'de nas', 'des na', 'de bas na', 'de bzhin du', 'sngon', 'phyis',
@@ -201,6 +201,7 @@ const DEMONSTRATIVE_FUSED: Readonly<Record<string, string>> = {
 function inferPos(segment: AnalysisSegment): Pos[] {
   const key = norm(segment.wylie);
   if (segment.verbInfo || segment.inVerb) return ['verb'];
+  if ((key === 'med' || key === 'min') && (segment.inVerb || segment.verbInfo)) return ['verb'];
   if (NEGATION.has(key)) return ['negation'];
   if (NOMINALIZERS.has(key) || segment.morphology?.kind === 'nominalizer') return ['nominalizer'];
   if (PRONOUNS.has(key)) return ['pronoun'];
@@ -280,7 +281,21 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
       const next = contentAfter(clause, index);
       const prevKey = norm(prev?.wylie);
       const nextKey = norm(next?.wylie);
+      const immediatePrevKey = norm(clause[index - 1]?.wylie);
+      const immediateNextKey = norm(clause[index + 1]?.wylie);
       const prevIsVerb = isVerb(prev);
+
+      if (segment.fusedSuffix) {
+        const suffix = norm(segment.fusedSuffix);
+        const fusedFunction = suffix === "'i" ? 'genitive particle' :
+          suffix === "'is" || suffix === 's' ? 'agentive particle' :
+          suffix === 'r' ? 'terminative particle' :
+          suffix === "'o" ? 'sentence-final particle' :
+          suffix === "'am" ? 'question particle' :
+          suffix === "'ang" ? 'additive or concessive particle' : 'fused grammatical particle';
+        setAnalysis(segment, ['particle'], fusedFunction, 'fused-suffix-rule', 'high');
+        continue;
+      }
 
       if (DEMONSTRATIVE_FUSED[key]) {
         setAnalysis(segment, ['particle'], DEMONSTRATIVE_FUSED[key], 'fused-demonstrative-case', 'high');
@@ -288,7 +303,7 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
       }
 
       if (key === 'de' || key === "'di") {
-        if (key === 'de' && prevKey.endsWith('d')) {
+        if (key === 'de' && immediatePrevKey.endsWith('d')) {
           setAnalysis(segment, ['particle'], 'semi-final connector: and; having done', 'semi-final-de-after-d', 'likely');
         } else {
           setAnalysis(segment, ['pronoun'], 'demonstrative: this; that', 'demonstrative-context', 'likely');
@@ -306,7 +321,7 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
         continue;
       }
 
-      if (key === 'gyis' && nextKey === 'shig') {
+      if (key === 'gyis' && immediateNextKey === 'shig') {
         setAnalysis(segment, ['verb'], 'imperative form of bgyid', 'gyis-before-shig', 'high');
         continue;
       }
@@ -350,6 +365,10 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
         setAnalysis(segment, ['particle'], 'quotative particle: saying; thus', 'quotative-particle', 'likely');
         continue;
       }
+      if ((key === 'med' || key === 'min') && (segment.inVerb || segment.verbInfo)) {
+        setAnalysis(segment, ['verb'], SPECIAL_VERBS[key], 'negative-existential-or-copula', 'high');
+        continue;
+      }
       if (NEGATION.has(key)) {
         const following = clause[index + 1];
         const followingKey = norm(following?.wylie);
@@ -373,7 +392,8 @@ export function applyActibGrammarRules(segments: AnalysisSegment[]): void {
         continue;
       }
 
-      if (NOMINALIZERS.has(key)) {
+      if (NOMINALIZERS.has(key) &&
+          (key === 'pa' || key === 'ba' || segment.morphology?.kind === 'nominalizer' || prevIsVerb)) {
         setAnalysis(segment, ['nominalizer'], 'nominalizer or verbal-noun suffix', 'nominalizer-list', 'likely');
         continue;
       }

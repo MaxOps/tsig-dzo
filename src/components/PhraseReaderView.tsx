@@ -1028,7 +1028,7 @@ export function PhraseReaderView({
               DP
             </span>
             <span
-              className={`relative z-10 w-[50px] text-center transition-colors ${
+              className={`relative z-10 w-[54px] text-center transition-colors ${
                 segmenter === 'actib'
                   ? 'text-white dark:text-white'
                   : 'text-[#57534E] dark:text-[#C8C0B4]'

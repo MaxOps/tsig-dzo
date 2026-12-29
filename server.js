@@ -1335,6 +1335,41 @@ function getLetterBucket(wylieLower) {
   if (ch >= "a" && ch <= "z") return ch;
   return "other";
 }
+var TIBETAN_LETTER_TO_WYLIE_BUCKETS = {
+  "\u0F40": ["k"],
+  "\u0F41": ["k"],
+  "\u0F42": ["g"],
+  "\u0F44": ["n"],
+  "\u0F45": ["c"],
+  "\u0F46": ["c"],
+  "\u0F47": ["j"],
+  "\u0F49": ["n"],
+  "\u0F4F": ["t"],
+  "\u0F50": ["t"],
+  "\u0F51": ["d"],
+  "\u0F53": ["n"],
+  "\u0F54": ["p"],
+  "\u0F55": ["p"],
+  "\u0F56": ["b"],
+  "\u0F58": ["m"],
+  "\u0F59": ["t"],
+  "\u0F5A": ["t"],
+  "\u0F5B": ["d"],
+  "\u0F5D": ["w", "v"],
+  "\u0F5E": ["z"],
+  "\u0F5F": ["z"],
+  "\u0F60": ["'"],
+  "\u0F61": ["y"],
+  "\u0F62": ["r"],
+  "\u0F63": ["l"],
+  "\u0F64": ["s"],
+  "\u0F66": ["s"],
+  "\u0F67": ["h"],
+  "\u0F68": ["a", "e", "i", "o", "u"]
+};
+function isTibetanAlphabetLetter(letter) {
+  return Object.prototype.hasOwnProperty.call(TIBETAN_LETTER_TO_WYLIE_BUCKETS, letter);
+}
 function extractCrossRefTerms(definitions) {
   const found = /* @__PURE__ */ new Set();
   const crossRefRegex = /\{([^}]+)\}/g;
@@ -2899,27 +2934,63 @@ async function startServer() {
     });
   });
   app.get("/api/browse", (req, res) => {
-    const letter = String(req.query.letter ?? "a").toLowerCase();
+    const rawLetter = String(req.query.letter ?? "a").trim();
+    const isTibetanLetter = isTibetanAlphabetLetter(rawLetter);
+    const letter = isTibetanLetter ? rawLetter : rawLetter.toLowerCase();
     const dict = String(req.query.dict ?? "all") || "all";
-    const prefix = String(req.query.prefix ?? "").trim().toLowerCase();
+    const rawPrefix = String(req.query.prefix ?? "").trim();
+    const prefixIsTibetan = containsTibetan(rawPrefix);
+    const prefixLower = rawPrefix.toLowerCase();
+    const prefixWylieLower = prefixIsTibetan ? toWylieFromInput(rawPrefix, ewts).toLowerCase() : prefixLower;
     const limit = Math.min(120, Math.max(1, Number(req.query.limit) || 48));
     const offset = Math.max(0, Number(req.query.offset) || 0);
-    const bucket = store.letterBuckets.get(letter) ?? [];
+    const getRecordTibetan = (rec) => {
+      if (rec.tibetan === void 0) {
+        rec.tibetan = toTibetan(rec.wylie);
+      }
+      return rec.tibetan;
+    };
+    const matchesPrefix = (wylieLower, tibetan) => {
+      if (!rawPrefix) return true;
+      if (prefixIsTibetan) {
+        return tibetan.startsWith(rawPrefix) || Boolean(prefixWylieLower) && wylieLower.startsWith(prefixWylieLower);
+      }
+      return wylieLower.startsWith(prefixLower);
+    };
+    const bucket = isTibetanLetter ? (TIBETAN_LETTER_TO_WYLIE_BUCKETS[letter] ?? []).flatMap(
+      (b) => store.letterBuckets.get(b) ?? []
+    ) : store.letterBuckets.get(letter) ?? [];
     const builtInHits = dict === "dm" ? [] : bucket.filter((rec) => {
       if (!matchesDictFilter(rec, dict)) return false;
-      if (prefix && !rec.wylieLower.startsWith(prefix)) return false;
+      if (isTibetanLetter) {
+        const tib = getRecordTibetan(rec);
+        if (!tib.startsWith(letter)) return false;
+        return matchesPrefix(rec.wylieLower, tib);
+      }
+      if (rawPrefix) {
+        const tib = prefixIsTibetan ? getRecordTibetan(rec) : "";
+        return matchesPrefix(rec.wylieLower, tib);
+      }
       return true;
     }).map((rec) => toSearchHit(rec, dict, "exact"));
     let combined = builtInHits;
+    if (isTibetanLetter && combined.length > 1) {
+      combined.sort(
+        (a, b) => a.tibetan < b.tibetan ? -1 : a.tibetan > b.tibetan ? 1 : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+      );
+    }
     if (dict === "all" || dict === "dm") {
       const dmHits = Array.from(customDmEntries.values()).filter((dm) => {
-        if (dm.letter !== letter) return false;
-        if (prefix && !dm.wylieLower.startsWith(prefix)) return false;
-        return true;
+        if (isTibetanLetter) {
+          if (!dm.tibetan.startsWith(letter)) return false;
+        } else if (dm.letter !== letter) {
+          return false;
+        }
+        return matchesPrefix(dm.wylieLower, dm.tibetan);
       }).map((dm) => customDmToSearchHit(dm, "exact"));
       if (dmHits.length > 0) {
         combined = [...builtInHits, ...dmHits].sort(
-          (a, b) => a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
+          (a, b) => isTibetanLetter ? a.tibetan < b.tibetan ? -1 : a.tibetan > b.tibetan ? 1 : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase()) : a.wylie.toLowerCase().localeCompare(b.wylie.toLowerCase())
         );
       }
     }

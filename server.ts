@@ -1613,9 +1613,21 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
-  await loadLexicon();
+  // Load persisted user/admin data without blocking the HTTP listener.
   loadCustomDmEntries();
   loadAdminAuthRecord();
+
+  app.get('/health', (_req, res) => {
+    res.status(200).json({status: 'ok'});
+  });
+
+  app.get('/ready', (_req, res) => {
+    if (!store.ready) {
+      res.status(503).json({status: 'loading', message: 'Dictionary data is not ready yet.'});
+      return;
+    }
+    res.status(200).json({status: 'ready'});
+  });
 
   app.get('/api/auth/status', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -1722,6 +1734,23 @@ async function startServer() {
     }
     res.setHeader('Set-Cookie', buildAdminCookieHeader('', 0));
     res.json({ok: true});
+  });
+
+  // Keep dictionary-dependent endpoints unavailable until the lexicon is loaded.
+  // Auth endpoints above this middleware remain available during initialization.
+  app.use('/api', (req, res, next) => {
+    if (req.path.startsWith('/auth/')) {
+      next();
+      return;
+    }
+    if (!store.ready) {
+      res.status(503).json({
+        error: 'Dictionary data is still loading. Please retry shortly.',
+        retryable: true,
+      });
+      return;
+    }
+    next();
   });
 
   app.get('/api/meta', (_req, res) => {
@@ -2244,8 +2273,18 @@ async function startServer() {
 
   const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Tsig Dzöd server listening on http://localhost:${PORT}`);
+    console.log(`Tsig Dzöd server listening on 0.0.0.0:${PORT}`);
   });
+
+  // Dictionary downloads and indexing happen after the server is accepting
+  // connections, so Cloud Run's startup probe is not held hostage by upstreams.
+  void loadLexicon()
+    .then(() => {
+      console.log('Dictionary initialization completed.');
+    })
+    .catch((err) => {
+      console.error('Dictionary initialization failed; API remains in not-ready state:', err);
+    });
 }
 
 startServer().catch((err) => {

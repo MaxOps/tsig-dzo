@@ -755,7 +755,7 @@ export function EntryCanvas({
               >
                 <div className="flex items-baseline justify-between gap-2">
                   {scriptDisplay !== 'wylie' && comp.tibetan ? (
-                    <span className="font-tibetan text-[16px] text-[#1C1917] dark:text-[#F2EFE9] group-hover:text-[#8B261D] dark:group-hover:text-[#E28376] transition-colors truncate">
+                    <span className="font-tibetan text-[16px] leading-[1.9] pt-1.5 -mt-1.5 text-[#1C1917] dark:text-[#F2EFE9] group-hover:text-[#8B261D] dark:group-hover:text-[#E28376] transition-colors truncate">
                       {comp.tibetan}
                     </span>
                   ) : (
@@ -777,7 +777,15 @@ export function EntryCanvas({
                 {scriptDisplay === 'both' && (
                   <p className="text-xs text-[#6E655D] dark:text-[#A8A095]">{comp.wylie}</p>
                 )}
-                <p className="text-xs text-[#57534E] dark:text-[#A8A095] line-clamp-1 mt-0.5">
+                <p
+                  className={
+                    /[\u0F00-\u0FFF]/.test(comp.preview)
+                      ? comp.inTcm && !comp.inRy && !comp.inIw && !comp.in84000 && !comp.inDm && !comp.inVerb
+                        ? 'font-tibetan text-[13.5px] leading-[1.95] pt-1.5 text-[#57534E] dark:text-[#A8A095] line-clamp-1'
+                        : 'text-xs leading-[1.9] pt-1.5 text-[#57534E] dark:text-[#A8A095] line-clamp-1'
+                      : 'text-xs text-[#57534E] dark:text-[#A8A095] line-clamp-1 mt-0.5'
+                  }
+                >
                   {comp.preview}
                 </p>
               </button>
@@ -816,7 +824,15 @@ export function EntryCanvas({
                   )}
                 </div>
                 <div className="min-w-0 flex-1 flex items-baseline justify-between gap-3">
-                  <span className="text-xs text-[#44403C] dark:text-[#C8C0B4] truncate">
+                  <span
+                    className={
+                      /[\u0F00-\u0FFF]/.test(rel.preview)
+                        ? rel.inTcm && !rel.inRy && !rel.inIw && !rel.in84000 && !rel.inDm && !rel.inVerb
+                          ? 'font-tibetan text-[13.5px] leading-[1.95] pt-1.5 -mt-1.5 text-[#44403C] dark:text-[#C8C0B4] truncate'
+                          : 'text-xs leading-[1.9] pt-1.5 -mt-1.5 text-[#44403C] dark:text-[#C8C0B4] truncate'
+                        : 'text-xs text-[#44403C] dark:text-[#C8C0B4] truncate'
+                    }
+                  >
                     {rel.preview}
                   </span>
                   <span className="text-[11px] text-[#6E655D] dark:text-[#A8A095] whitespace-nowrap shrink-0">

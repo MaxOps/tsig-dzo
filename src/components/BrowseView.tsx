@@ -14,7 +14,8 @@ interface BrowseViewProps {
 
 type AlphabetMode = 'english' | 'tibetan';
 
-const LETTERS = ["'", ...'abcdefghijklmnopqrstuvwxyz'.split('')];
+const EXCLUDED_LETTERS = new Set(['e', 'f', 'i', 'v']);
+const LETTERS = ["'", ...'abcdefghijklmnopqrstuvwxyz'.split('').filter((l) => !EXCLUDED_LETTERS.has(l))];
 const PAGE_SIZE = 48;
 
 export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps) {
@@ -169,7 +170,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
       </div>
 
       {/* Narrow Prefix & Pagination Summary */}
-      <div className="py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky top-0 z-20 -mx-6 px-6 py-3.5 bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-sm border-b border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
           <div className="relative flex items-center gap-2 pl-3 pr-1.5 bg-white dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800 rounded-md focus-within:border-[#8B261D] dark:focus-within:border-[#D97062] transition-colors w-full sm:w-100">
             <input
@@ -240,7 +241,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
           No headwords match this letter and prefix filter.
         </div>
       ) : (
-        <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 divide-y md:divide-y-0 border-t border-stone-200 dark:border-stone-800 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
+        <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 divide-y md:divide-y-0 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
           {data?.results.map((item) => (
             <button
               key={item.wylie}

@@ -353,8 +353,8 @@ export default function App() {
     };
   }, [query, dictFilter, fetchEntry]);
 
-  // In Phrases, keep the primary navigation tucked away while the phrase
-  // scrollspy takes over. Other views retain the normal reveal-on-scroll-up behavior.
+  // In Phrases and Browse, keep the primary navigation tucked away while the
+  // sticky toolbar/scrollspy takes over. Other views reveal on scroll up.
   useEffect(() => {
     lastScrollYRef.current = Math.max(window.scrollY, 0);
     const handleScroll = () => {
@@ -364,7 +364,7 @@ export default function App() {
         lastScrollYRef.current = currentY;
         return;
       }
-      if (activeView === 'reader') {
+      if (activeView === 'reader' || activeView === 'browse') {
         setHeaderVisible(false);
         lastScrollYRef.current = currentY;
         return;

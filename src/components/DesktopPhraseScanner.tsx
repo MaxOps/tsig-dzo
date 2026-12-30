@@ -1265,10 +1265,10 @@ export function DesktopPhraseScanner({
                 type="button"
                 onClick={() => onOpenInDictionary(alt.wylie)}
                 title={alt.ryPreview || alt.iwPreview || alt.e84Preview || alt.tcmPreview || alt.verbPreview || alt.dmPreview || alt.wylie}
-                className="inline-flex items-baseline gap-1.5 px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1B1815] text-xs hover:border-[#8B261D]/50 dark:hover:border-[#D97062]/50 transition-colors cursor-pointer"
+                className="inline-flex items-baseline gap-1.5 px-2.5 py-2 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1B1815] text-xs hover:border-[#8B261D]/50 dark:hover:border-[#D97062]/50 transition-colors cursor-pointer"
               >
                 {scriptDisplay !== 'wylie' && alt.tibetan && (
-                  <span className="font-tibetan text-[15px] text-[#1C1917] dark:text-[#F2EFE9]">
+                  <span className="font-tibetan text-[14px] translate-y-1 text-[#1C1917] dark:text-[#F2EFE9]">
                     {alt.tibetan}
                   </span>
                 )}

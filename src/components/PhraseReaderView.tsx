@@ -1162,6 +1162,7 @@ export function PhraseReaderView({
           className="block w-full min-h-13.5 field-sizing-content resize-y bg-white dark:bg-[#1B1815] border border-stone-300 dark:border-stone-700 rounded-md px-3.5 py-3.5 text-[16px] leading-normal font-tibetan text-[#1C1917] dark:text-[#F2EFE9] placeholder:font-sans placeholder:text-sm placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
         />
 
+
         <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
           {!input.trim() && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">

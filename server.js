@@ -523,7 +523,7 @@ var CONVERB_MORPHOLOGY = {
   kind: "particle"
 };
 function keyOf(segment) {
-  return segment.wylie.trim().toLowerCase().replace(/\\s+/g, " ");
+  return segment.wylie.trim().toLowerCase().replace(/\s+/g, " ");
 }
 function isContent(segment) {
   return !segment.isPunctuation && segment.morphology?.kind !== "negation" && segment.morphology?.kind !== "particle" && segment.morphology?.kind !== "nominalizer";
@@ -1810,7 +1810,7 @@ async function loadLexicon() {
   }
   store.ready = true;
   console.log(
-    `Lexicon ready in ${Date.now() - t0}ms \u2014 ${store.totalHeadwords.toLocaleString()} unique headwords (RY ${store.ryRawCount.toLocaleString()}, IW ${store.iwRawCount.toLocaleString()}, 84000 ${store.e84HeadwordCount.toLocaleString()}, TCM ${store.tcmHeadwordCount.toLocaleString()} headwords; ${store.sharedHeadwordCount.toLocaleString()} shared in all 4).`
+    `Lexicon ready in ${Date.now() - t0}ms \u2014 ${store.totalHeadwords.toLocaleString()} unique headwords (RY ${store.ryRawCount.toLocaleString()}, IW ${store.iwRawCount.toLocaleString()}, 84000 ${store.e84HeadwordCount.toLocaleString()}, TCM ${store.tcmHeadwordCount.toLocaleString()}, Verbinator ${store.verbHeadwordCount.toLocaleString()} headwords; ${store.sharedHeadwordCount.toLocaleString()} shared across core 4).`
   );
 }
 function findRecordByWylie(rawWylie) {
@@ -2231,11 +2231,13 @@ function analyzePhrase(inputText, sources = /* @__PURE__ */ new Set(["ry", "iw",
         inIw: false,
         in84000: false,
         inTcm: false,
+        inDm: false,
         inAll: false,
         ryPreview: "",
         iwPreview: "",
         e84Preview: "",
-        tcmPreview: ""
+        tcmPreview: "",
+        dmPreview: ""
       });
       continue;
     }
@@ -2876,7 +2878,7 @@ async function startServer() {
         return;
       }
       res.status(404).json({
-        error: "Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, or Dharmamitra.",
+        error: "Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, Verbinator, or Dharmamitra.",
         wylie: queryWylie,
         tibetan: toTibetan(queryWylie)
       });

@@ -9,3 +9,4 @@ coverage/
 .wrangler/
 cloudflare/seed/
 data/admin-auth.json
+.claude/

@@ -1585,24 +1585,35 @@ export function PhraseReaderView({
                       </div>
                     )}
                   </div>
-                  <div
-                    className={
-                      !analysis.exactMatch.ryPreview &&
-                      !analysis.exactMatch.iwPreview &&
-                      !analysis.exactMatch.e84Preview &&
-                      !analysis.exactMatch.dmPreview &&
-                      analysis.exactMatch.tcmPreview
-                        ? 'font-tibetan text-[13px] leading-[1.6] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2'
-                        : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
-                    }
-                  >
-                    {analysis.exactMatch.ryPreview ||
+                  {(() => {
+                    const exactPreview =
+                      analysis.exactMatch.ryPreview ||
                       analysis.exactMatch.iwPreview ||
                       analysis.exactMatch.e84Preview ||
                       analysis.exactMatch.tcmPreview ||
                       analysis.exactMatch.verbPreview ||
-                      analysis.exactMatch.dmPreview}
-                  </div>
+                      analysis.exactMatch.dmPreview;
+                    const isTibetanOnly =
+                      !analysis.exactMatch.ryPreview &&
+                      !analysis.exactMatch.iwPreview &&
+                      !analysis.exactMatch.e84Preview &&
+                      !analysis.exactMatch.dmPreview &&
+                      Boolean(analysis.exactMatch.tcmPreview);
+                    const hasTibetan = isTibetanOnly || /[\u0F00-\u0FFF]/.test(exactPreview || '');
+                    return (
+                      <div
+                        className={
+                          isTibetanOnly
+                            ? 'font-tibetan text-[13px] leading-[2.0] text-[#6E655D] dark:text-[#A8A095] pt-2 line-clamp-2'
+                            : hasTibetan
+                            ? 'text-[11px] leading-[1.9] text-[#6E655D] dark:text-[#A8A095] pt-2 line-clamp-2'
+                            : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
+                        }
+                      >
+                        {exactPreview}
+                      </div>
+                    );
+                  })()}
                   <div
                     className={`text-[10.5px] mt-1 ${
                       analysis.exactMatch.inDm &&
@@ -1750,31 +1761,47 @@ export function PhraseReaderView({
                         </div>
                       )}
                     </div>
-                    <div
-                      className={
+                    {(() => {
+                      const useRanked =
                         seg.found &&
-                        !seg.ryPreview &&
-                        !seg.iwPreview &&
-                        !seg.e84Preview &&
-                        !seg.dmPreview &&
-                        seg.tcmPreview
-                          ? 'font-tibetan text-[13px] leading-[1.6] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2'
-                          : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
-                      }
-                    >
-                      {seg.found
-                        ? isSelected &&
-                          rankingMode === 'contextual' &&
-                          rankedSelectedSenses.length > 0
+                        isSelected &&
+                        rankingMode === 'contextual' &&
+                        rankedSelectedSenses.length > 0;
+                      const previewText = seg.found
+                        ? useRanked
                           ? rankedSelectedSenses[0].displayText
                           : seg.ryPreview ||
-                          seg.iwPreview ||
-                          seg.e84Preview ||
-                          seg.tcmPreview ||
-                          seg.verbPreview ||
-                          seg.dmPreview
-                        : 'No match in selected scope'}
-                    </div>
+                            seg.iwPreview ||
+                            seg.e84Preview ||
+                            seg.tcmPreview ||
+                            seg.verbPreview ||
+                            seg.dmPreview
+                        : 'No match in selected scope';
+                      const isTibetanOnly = useRanked
+                        ? rankedSelectedSenses[0].isTibetanOnly
+                        : Boolean(
+                            seg.found &&
+                              !seg.ryPreview &&
+                              !seg.iwPreview &&
+                              !seg.e84Preview &&
+                              !seg.dmPreview &&
+                              seg.tcmPreview
+                          );
+                      const hasTibetan = isTibetanOnly || /[\u0F00-\u0FFF]/.test(previewText || '');
+                      return (
+                        <div
+                          className={
+                            isTibetanOnly
+                              ? 'font-tibetan text-[13px] leading-[2.0] text-[#6E655D] dark:text-[#A8A095] pt-2 line-clamp-2'
+                              : hasTibetan
+                              ? 'text-[11px] leading-[1.9] text-[#6E655D] dark:text-[#A8A095] pt-2 line-clamp-2'
+                              : 'text-[11px] text-[#6E655D] dark:text-[#A8A095] mt-1.5 line-clamp-2 leading-snug'
+                          }
+                        >
+                          {previewText}
+                        </div>
+                      );
+                    })()}
                     {seg.found && (
                       <div
                         className={`text-[10.5px] mt-1 ${
@@ -1950,7 +1977,9 @@ export function PhraseReaderView({
                   <div
                     className={
                       rankedSelectedSenses[0].isTibetanOnly
-                        ? 'font-tibetan text-[15px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9]'
+                        ? 'font-tibetan text-[15px] leading-[1.95] pt-0.5 text-[#292524] dark:text-[#E7E2D9]'
+                        : /[\u0F00-\u0FFF]/.test(rankedSelectedSenses[0].displayText)
+                        ? 'text-sm leading-[1.85] pt-0.5 text-[#292524] dark:text-[#E7E2D9]'
                         : 'text-sm leading-[1.6] text-[#292524] dark:text-[#E7E2D9]'
                     }
                   >

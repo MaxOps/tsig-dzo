@@ -570,7 +570,7 @@ export function DesktopPhraseScanner({
                     </div>
                   )}
                   {scriptDisplay !== 'wylie' && seg.tibetan && (
-                    <div className="font-tibetan text-[21px] leading-[1.4] text-[#1C1917] dark:text-[#F2EFE9] wrap-break-word">
+                    <div className="font-tibetan text-[21px] leading-[1.75] text-[#1C1917] dark:text-[#F2EFE9] wrap-break-word">
                       {seg.tibetan}
                     </div>
                   )}
@@ -774,7 +774,9 @@ export function DesktopPhraseScanner({
                         <div
                           className={
                             summaryDef.isTibetanOnly
-                              ? 'font-tibetan text-[16px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9] line-clamp-2'
+                              ? 'font-tibetan text-[16px] leading-[2.05] pt-2 -mt-2 text-[#292524] dark:text-[#E7E2D9] line-clamp-2'
+                              : /[\u0F00-\u0FFF]/.test(summaryDef.text)
+                              ? 'text-[14.5px] leading-[1.95] pt-2 -mt-2 text-[#292524] dark:text-[#E7E2D9] line-clamp-2'
                               : 'text-[14.5px] leading-[1.6] text-[#292524] dark:text-[#E7E2D9] line-clamp-2'
                           }
                         >
@@ -895,7 +897,7 @@ export function DesktopPhraseScanner({
                               </div>
                               <div className="min-w-0 space-y-1">
                                 {item.source === 'tcm' ? (
-                                  <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] wrap-break-word">
+                                  <p className="font-tibetan text-[18px] leading-[1.95] text-[#292524] dark:text-[#E7E2D9] wrap-break-word">
                                     {item.rawText}
                                   </p>
                                 ) : item.source === 'dm' ? (
@@ -1076,7 +1078,7 @@ export function DesktopPhraseScanner({
                                     {sIdx + 1}.
                                   </span>
                                 )}
-                                <p className="font-tibetan text-[18px] leading-[1.85] text-[#292524] dark:text-[#E7E2D9] wrap-break-word">
+                                <p className="font-tibetan text-[18px] leading-[1.95] text-[#292524] dark:text-[#E7E2D9] wrap-break-word">
                                   {sense}
                                 </p>
                               </li>

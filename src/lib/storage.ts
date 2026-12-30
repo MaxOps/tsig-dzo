@@ -1,7 +1,8 @@
-import type {SavedBookmark, SavedExplanation} from '../types';
+import type {SavedBookmark, SavedExplanation, SavedPassage} from '../types';
 
 const BOOKMARKS_KEY = 'tsig_dzod_bookmarks_v1';
 const EXPLANATIONS_KEY = 'tsig_dzod_explanations_v1';
+const PASSAGES_KEY = 'tsig_dzod_passages_v1';
 const HISTORY_KEY = 'tsig_dzod_history_v1';
 const PHRASES_HISTORY_KEY = 'tsig_dzod_phrases_history_v1';
 const THEME_KEY = 'tsig_dzod_theme_v1';
@@ -39,6 +40,25 @@ export function loadSavedExplanations(): SavedExplanation[] {
 export function saveSavedExplanations(items: SavedExplanation[]): void {
   try {
     localStorage.setItem(EXPLANATIONS_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadSavedPassages(): SavedPassage[] {
+  try {
+    const raw = localStorage.getItem(PASSAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSavedPassages(items: SavedPassage[]): void {
+  try {
+    localStorage.setItem(PASSAGES_KEY, JSON.stringify(items));
   } catch {
     // Ignore storage quota errors
   }

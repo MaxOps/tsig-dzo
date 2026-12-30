@@ -52,7 +52,7 @@ const CONVERB_MORPHOLOGY: MorphologyTag = {
 };
 
 function keyOf(segment: AnalysisSegment): string {
-  return segment.wylie.trim().toLowerCase().replace(/\\s+/g, ' ');
+  return segment.wylie.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function isContent(segment: AnalysisSegment): boolean {

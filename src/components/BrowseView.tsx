@@ -81,7 +81,7 @@ export function BrowseView({meta, scriptDisplay, onSelectTerm}: BrowseViewProps)
               : 'Alphabetical Wylie index'}
           </p>
           <h1 className="font-display text-[clamp(2rem,3.5vw,2.75rem)] leading-[1.15] text-[#1C1917] dark:text-[#F2EFE9]">
-            Browse all four lexicons
+            Browse all lexicons
           </h1>
         </div>
 

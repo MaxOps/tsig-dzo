@@ -1,18 +1,22 @@
 import {useState} from 'react';
 import {ArrowRight, BookOpenText, Download, Trash2} from 'lucide-react';
-import type {SavedBookmark, SavedExplanation, ScriptDisplay} from '../types';
+import type {SavedBookmark, SavedExplanation, SavedPassage, ScriptDisplay} from '../types';
 import {formatSourceLabel} from '../lib/textParser';
 
 interface SavedViewProps {
   bookmarks: SavedBookmark[];
   savedExplanations: SavedExplanation[];
+  savedPassages: SavedPassage[];
   scriptDisplay: ScriptDisplay;
   onSelectTerm: (wylie: string) => void;
   onOpenExplanation: (item: SavedExplanation) => void;
+  onOpenPassage: (item: SavedPassage) => void;
   onRemoveBookmark: (wylie: string) => void;
   onUpdateNote: (wylie: string, note: string) => void;
   onRemoveExplanation: (id: string) => void;
   onUpdateExplanationNote: (id: string, note: string) => void;
+  onRemovePassage: (id: string) => void;
+  onUpdatePassageNote: (id: string, note: string) => void;
 }
 
 function downloadFile(content: string, filename: string, mime: string) {
@@ -35,13 +39,17 @@ function escapeCsvCell(value: string): string {
 export function SavedView({
   bookmarks,
   savedExplanations,
+  savedPassages,
   scriptDisplay,
   onSelectTerm,
   onOpenExplanation,
+  onOpenPassage,
   onRemoveBookmark,
   onUpdateNote,
   onRemoveExplanation,
   onUpdateExplanationNote,
+  onRemovePassage,
+  onUpdatePassageNote,
 }: SavedViewProps) {
   const [filterText, setFilterText] = useState('');
   const q = filterText.trim().toLowerCase();
@@ -71,7 +79,17 @@ export function SavedView({
     );
   });
 
-  const totalSaved = bookmarks.length + savedExplanations.length;
+  const filteredPassages = savedPassages.filter((p) => {
+    if (!q) return true;
+    return (
+      p.original.toLowerCase().includes(q) ||
+      p.wylie.toLowerCase().includes(q) ||
+      p.tibetan.includes(q) ||
+      p.note.toLowerCase().includes(q)
+    );
+  });
+
+  const totalSaved = bookmarks.length + savedExplanations.length + savedPassages.length;
 
   const handleExportCsv = () => {
     const header = [
@@ -120,8 +138,21 @@ export function SavedView({
         escapeCsvCell(ex.note),
       ].join(',')
     );
+    const passageRows = savedPassages.map((p) =>
+      [
+        escapeCsvCell('passage'),
+        escapeCsvCell(p.tibetan),
+        escapeCsvCell(p.wylie),
+        escapeCsvCell(p.segmenter === 'actib' ? 'ACTIB-inspired' : 'Dictionary DP'),
+        escapeCsvCell(`${p.matchedCount}/${p.segmentCount} segments matched`),
+        escapeCsvCell(''),
+        escapeCsvCell(''),
+        escapeCsvCell(''),
+        escapeCsvCell(p.note),
+      ].join(',')
+    );
     downloadFile(
-      [header, ...termRows, ...explainRows].join('\n'),
+      [header, ...passageRows, ...termRows, ...explainRows].join('\n'),
       'tsig-dzod-glossary.csv',
       'text/csv;charset=utf-8'
     );
@@ -163,6 +194,18 @@ export function SavedView({
         sections.push('');
       }
     }
+    if (savedPassages.length > 0) {
+      sections.push('## Saved Passages', '');
+      for (const p of savedPassages) {
+        sections.push(`### ${p.tibetan || p.original}`);
+        if (p.wylie) sections.push(`Wylie: ${p.wylie}`);
+        sections.push(
+          `Segmentation: ${p.segmenter === 'actib' ? 'ACTIB-inspired' : 'Dictionary DP'} (${p.matchedCount}/${p.segmentCount} matched)`
+        );
+        if (p.note) sections.push(`- **Notes:** ${p.note}`);
+        sections.push('');
+      }
+    }
     const cleaned = sections.filter((line, i, arr) => !(line === '' && arr[i - 1] === ''));
     downloadFile(cleaned.join('\n'), 'tsig-dzod-glossary.md', 'text/markdown;charset=utf-8');
   };
@@ -179,6 +222,12 @@ export function SavedView({
           </h1>
           <p className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1.5 tabular-nums">
             {bookmarks.length} {bookmarks.length === 1 ? 'term' : 'terms'}
+            {savedPassages.length > 0 && (
+              <>
+                {' · '}
+                {savedPassages.length} {savedPassages.length === 1 ? 'passage' : 'passages'}
+              </>
+            )}
             {savedExplanations.length > 0 && (
               <>
                 {' · '}
@@ -216,8 +265,9 @@ export function SavedView({
         <div className="py-16 max-w-md">
           <p className="text-sm text-[#44403C] dark:text-[#C8C0B4] leading-relaxed">
             No saved items yet. Click <strong>Save</strong> on any Rangjung Yeshe, Ives Waldo,
-            84000, or Tshig Mdzod Chen Mo entry—or on any <strong>English Explained</strong>{' '}
-            passage in the Phrase Reader—to keep it here with your personal notes.
+            84000, Tshig Mdzod Chen Mo, or Verbinator entry—or click <strong>Save passage</strong>{' '}
+            or save an <strong>English Explained</strong> passage in the Phrase Reader—to keep it
+            here with your personal notes.
           </p>
         </div>
       ) : (
@@ -231,6 +281,71 @@ export function SavedView({
               className="px-3 py-2 text-sm bg-white dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800 rounded text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062] w-full sm:w-80"
             />
           </div>
+
+          {filteredPassages.length > 0 && (
+            <section className="mb-10">
+              <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2.5 border-b border-stone-200 dark:border-stone-800">
+                <BookOpenText className="w-3.5 h-3.5 text-[#2F5D50] dark:text-[#7EB8A6]" />
+                <span>Saved passages</span>
+              </div>
+              <div className="divide-y divide-stone-200 dark:divide-stone-800">
+                {filteredPassages.map((p) => (
+                  <div key={p.id} className="py-6 grid grid-cols-1 md:grid-cols-12 gap-5">
+                    <div className="md:col-span-5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenPassage(p)}
+                        className="text-left group cursor-pointer"
+                      >
+                        {scriptDisplay !== 'wylie' && p.tibetan && (
+                          <div className="font-tibetan text-xl leading-relaxed text-[#1C1917] dark:text-[#F2EFE9] group-hover:text-[#8B261D] dark:group-hover:text-[#E28376] transition-colors">
+                            {p.tibetan}
+                          </div>
+                        )}
+                        {scriptDisplay !== 'tibetan' && p.wylie && (
+                          <div className="text-sm text-[#44403C] dark:text-[#D6CFC5] mt-0.5 group-hover:text-[#8B261D] dark:group-hover:text-[#E28376] transition-colors">
+                            {p.wylie}
+                          </div>
+                        )}
+                      </button>
+                      <p className="text-xs text-[#6E655D] dark:text-[#A8A095] mt-1.5 tabular-nums">
+                        {p.segmenter === 'actib' ? 'ACTIB-inspired' : 'Dictionary DP'} ·{' '}
+                        {p.matchedCount} of {p.segmentCount} matched
+                      </p>
+                      <div className="flex flex-wrap items-center gap-4 mt-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => onOpenPassage(p)}
+                          className="inline-flex items-center gap-1 text-[#8B261D] dark:text-[#E28376] hover:underline cursor-pointer"
+                        >
+                          <span>Open in Phrase Reader</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemovePassage(p.id)}
+                          className="inline-flex items-center gap-1 text-[#6E655D] dark:text-[#A8A095] hover:text-[#8B261D] dark:hover:text-[#E28376] cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Remove</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-7 flex flex-col justify-center">
+                      <textarea
+                        value={p.note}
+                        onChange={(e) => onUpdatePassageNote(p.id, e.target.value)}
+                        rows={2}
+                        placeholder="Add personal reading notes for this passage…"
+                        className="w-full text-xs bg-[#F2EFE9]/60 dark:bg-[#1B1815] border border-stone-200 dark:border-stone-800 rounded px-3 py-2 text-[#292524] dark:text-[#E7E2D9] placeholder:text-stone-400 focus:outline-none focus:border-[#8B261D] dark:focus:border-[#D97062]"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {filteredExplanations.length > 0 && (
             <section className="mb-10">
@@ -317,7 +432,7 @@ export function SavedView({
 
           {filteredBookmarks.length > 0 && (
             <section>
-              {savedExplanations.length > 0 && (
+              {(savedExplanations.length > 0 || savedPassages.length > 0) && (
                 <h2 className="text-xs font-medium tracking-wide text-[#6E655D] dark:text-[#A8A095] pb-2.5 border-b border-stone-200 dark:border-stone-800">
                   Dictionary entries
                 </h2>

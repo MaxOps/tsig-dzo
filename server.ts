@@ -32,9 +32,9 @@ import {
   type LexiconSource,
 } from './src/lib/lookup.ts';
 import type {
+  AnalysisSegment,
   MorphologyTag,
   SegmentVerbInfo,
-  SyntaxHint,
   VerbInfo,
 } from './src/types.ts';
 
@@ -124,38 +124,6 @@ interface SearchHit {
   preview: string;
   previewSource: 'ry' | 'iw' | '84000' | 'tcm' | 'verb' | 'dm';
   matchType: 'exact' | 'prefix' | 'substring' | 'definition';
-}
-
-interface AnalysisSegment {
-  text: string;
-  wylie: string;
-  tibetan: string;
-  isPunctuation: boolean;
-  found: boolean;
-  inRy: boolean;
-  inIw: boolean;
-  in84000: boolean;
-  inTcm: boolean;
-  inVerb?: boolean;
-  inDm?: boolean;
-  inAll: boolean;
-  ryPreview: string;
-  iwPreview: string;
-  e84Preview: string;
-  tcmPreview: string;
-  verbPreview?: string;
-  dmPreview?: string;
-  surfaceText?: string;
-  fusedSuffix?: string;
-  isCompound?: boolean;
-  isDomainTerm?: boolean;
-  domainCategory?: string;
-  sanskrit?: string;
-  morphology?: MorphologyTag;
-  syntax?: SyntaxHint;
-  verbInfo?: SegmentVerbInfo;
-  sentenceBoundaryAfter?: boolean;
-  sentenceBoundaryRule?: string;
 }
 
 const ewts = new EwtsConverter();
@@ -686,7 +654,7 @@ async function loadLexicon(): Promise<void> {
 
   store.ready = true;
   console.log(
-    `Lexicon ready in ${Date.now() - t0}ms — ${store.totalHeadwords.toLocaleString()} unique headwords (RY ${store.ryRawCount.toLocaleString()}, IW ${store.iwRawCount.toLocaleString()}, 84000 ${store.e84HeadwordCount.toLocaleString()}, TCM ${store.tcmHeadwordCount.toLocaleString()} headwords; ${store.sharedHeadwordCount.toLocaleString()} shared in all 4).`
+    `Lexicon ready in ${Date.now() - t0}ms — ${store.totalHeadwords.toLocaleString()} unique headwords (RY ${store.ryRawCount.toLocaleString()}, IW ${store.iwRawCount.toLocaleString()}, 84000 ${store.e84HeadwordCount.toLocaleString()}, TCM ${store.tcmHeadwordCount.toLocaleString()}, Verbinator ${store.verbHeadwordCount.toLocaleString()} headwords; ${store.sharedHeadwordCount.toLocaleString()} shared across core 4).`
   );
 }
 
@@ -1253,11 +1221,13 @@ function analyzePhrase(
         inIw: false,
         in84000: false,
         inTcm: false,
+        inDm: false,
         inAll: false,
         ryPreview: '',
         iwPreview: '',
         e84Preview: '',
         tcmPreview: '',
+        dmPreview: '',
       });
       continue;
     }
@@ -2010,7 +1980,7 @@ async function startServer() {
         return;
       }
       res.status(404).json({
-        error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, or Dharmamitra.',
+        error: 'Term not found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, Verbinator, or Dharmamitra.',
         wylie: queryWylie,
         tibetan: toTibetan(queryWylie),
       });

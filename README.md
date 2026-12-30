@@ -1,6 +1,6 @@
 # Tsig Dzöd
 
-A Tibetan–English and Tibetan dictionary workbench uniting the **Rangjung Yeshe**, **Ives Waldo**, **84000**, and **Bod Rgya Tshig Mdzod Chen Mo** lexicons. It combines all four complete source dictionaries into a single fast, searchable interface with bidirectional EWTS Wylie ↔ Tibetan Unicode conversion, Sanskrit equivalents, inline cross-reference navigation, side-by-side comparison, and Tibetan phrase segmentation.
+A Tibetan–English and Tibetan dictionary workbench uniting the **Rangjung Yeshe**, **Ives Waldo**, **84000**, **Bod Rgya Tshig Mdzod Chen Mo**, and **Verbinator** lexicons. It combines these source dictionaries into a single fast, searchable interface with bidirectional EWTS Wylie ↔ Tibetan Unicode conversion, Sanskrit equivalents, inline cross-reference navigation, side-by-side comparison, and Tibetan phrase segmentation.
 
 See it in action at: [tsig.dzodchenmo.workers.dev/](https://tsig.dzodchenmo.workers.dev/)
 
@@ -14,8 +14,8 @@ See it in action at: [tsig.dzodchenmo.workers.dev/](https://tsig.dzodchenmo.work
   - `data/45-84000Synonyms` — 11,273 synonym entries
   - `data/46-84000Skt` — 24,141 Sanskrit equivalent entries
 - **Bod Rgya Tshig Mdzod Chen Mo** (`data/25-tshig-mdzod-chen-mo-Tib`) — 52,432 Tibetan-language entries (52,431 headwords), converted to Tibetan Unicode script
-- **Verbinator** (`data/26-Verbinator`) — Tibetan verb forms, meanings, transitivity, and syntax data
-- **Combined index** — 176,747 unique headwords (2,939 shared across all four lexicons)
+- **Verbinator** (`data/26-Verbinator`) — 5,469 entries (4,305 headwords) of Tibetan verb forms, meanings, transitivity, and syntax data
+- **Combined index** — 178,352 unique headwords (2,939 shared across all four core lexicons)
 
 Dictionary data files are loaded into memory by the Express server at startup. If any file is missing in `data/`, the server automatically downloads it from [christiansteinert/tibetan-dictionary](https://github.com/christiansteinert/tibetan-dictionary) on boot.
 
@@ -23,7 +23,7 @@ Dictionary data files are loaded into memory by the Express server at startup. I
 
 ### Prerequisites
 
-- **Node.js** 22+ (required for `npm start` running `node server.ts` directly, or use `npm run dev` via `tsx`)
+- **Node.js** 22+
 - **npm**
 
 ### Install & Start
@@ -40,9 +40,11 @@ Open `http://localhost:3000` in your browser.
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Starts the Express dictionary server with Vite middleware on port 3000 |
-| `npm run build` | Builds the production frontend bundle into `dist/` |
-| `npm start` | Runs `node server.ts` (set `NODE_ENV=production` to serve `dist/`) |
+| `npm run build` | Builds the production frontend bundle (`dist/`) and server bundle (`server.js`) |
+| `npm run build:server` | Bundles `server.ts` into `server.js` using esbuild |
+| `npm start` | Runs `node server.js` (set `NODE_ENV=production` to serve `dist/`) |
 | `npm run lint` | Runs TypeScript type checking (`tsc --noEmit`) |
+| `npm test` | Runs segmentation, grammar rule, and Verbinator tests |
 | `npm run clean` | Removes `dist` and `server.js` |
 
 ### Environment Variables

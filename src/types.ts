@@ -266,6 +266,18 @@ export interface SavedExplanation {
   savedAt: string;
 }
 
+export interface SavedPassage {
+  id: string;
+  original: string;
+  tibetan: string;
+  wylie: string;
+  segmenter: 'dp' | 'actib';
+  segmentCount: number;
+  matchedCount: number;
+  note: string;
+  savedAt: string;
+}
+
 export interface AuthStatus {
   configured: boolean;
   needsSetup: boolean;

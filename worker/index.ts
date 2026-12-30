@@ -853,6 +853,7 @@ async function handleAnalyze(
         in84000: sources.has('84000') && row.in_84000 === 1,
         hasSanskritOrCategory: sources.has('84000') && row.e84_count > 0,
         ...(domainCategory ? {domainCategory} : {}),
+        isVerb: sources.has('verb') && row.in_verb === 1,
       };
     }
     const dm = customMap.get(candLower);

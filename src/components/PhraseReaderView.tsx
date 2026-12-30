@@ -17,6 +17,7 @@ import type {
   EntryDetail,
   ExplainResponse,
   SavedExplanation,
+  SavedPassage,
   ScriptDisplay,
 } from '../types';
 import {formatCompactSource} from '../lib/textParser';
@@ -89,11 +90,15 @@ interface PhraseReaderViewProps {
   scriptDisplay: ScriptDisplay;
   bookmarkedSet: Set<string>;
   savedExplanationIds: Set<string>;
+  savedPassageIds?: Set<string>;
   initialExplanation?: SavedExplanation | null;
+  initialPassage?: SavedPassage | null;
   onClearInitialExplanation?: () => void;
+  onClearInitialPassage?: () => void;
   onOpenInDictionary: (wylie: string) => void;
   onToggleBookmark: (entry: EntryDetail) => void;
   onToggleSaveExplanation: (item: ExplainResponse) => void;
+  onToggleSavePassage?: (analysis: AnalyzeResponse) => void;
   onCustomEntriesChanged?: (dmHeadwords: number) => void;
   isAdmin?: boolean;
   onRequireAdmin?: () => void;
@@ -342,11 +347,15 @@ export function PhraseReaderView({
   scriptDisplay,
   bookmarkedSet,
   savedExplanationIds,
+  savedPassageIds,
   initialExplanation,
+  initialPassage,
   onClearInitialExplanation,
+  onClearInitialPassage,
   onOpenInDictionary,
   onToggleBookmark,
   onToggleSaveExplanation,
+  onToggleSavePassage,
   onCustomEntriesChanged,
   isAdmin = false,
   onRequireAdmin,
@@ -383,8 +392,6 @@ export function PhraseReaderView({
   const [dmRefreshKey, setDmRefreshKey] = useState(0);
   const [recentPhrases, setRecentPhrases] = useState<string[]>(() => loadRecentPhrases());
   const [scrolledPastInput, setScrolledPastInput] = useState(false);
-  const [isScrollingUp, setIsScrollingUp] = useState(false);
-  const previousScrollYRef = useRef(0);
   const [activeBannerSegIdx, setActiveBannerSegIdx] = useState<number | null>(null);
   const explainRequestIdRef = useRef(0);
   const entryRequestIdRef = useRef(0);
@@ -405,7 +412,6 @@ export function PhraseReaderView({
   useEffect(() => {
     if (!isActive || !analysis) {
       setScrolledPastInput(false);
-      setIsScrollingUp(false);
       setActiveBannerSegIdx(null);
       return;
     }
@@ -418,15 +424,6 @@ export function PhraseReaderView({
     }
 
     const updateScrollspy = () => {
-      const currentY = Math.max(window.scrollY, 0);
-      const scrollDelta = currentY - previousScrollYRef.current;
-      if (currentY <= 60) {
-        setIsScrollingUp(false);
-      } else if (Math.abs(scrollDelta) > 2) {
-        setIsScrollingUp(scrollDelta < 0);
-      }
-      previousScrollYRef.current = currentY;
-
       const inputEl = phraseInputRef.current;
       const pastInput = inputEl ? inputEl.getBoundingClientRect().bottom <= 0 : false;
       setScrolledPastInput(pastInput);
@@ -510,6 +507,18 @@ export function PhraseReaderView({
     setEntry(null);
     onClearInitialExplanation?.();
   }, [initialExplanation, onClearInitialExplanation, scriptDisplay]);
+
+  useEffect(() => {
+    if (!initialPassage) return;
+    const restoredText = initialPassage.original || initialPassage.tibetan || initialPassage.wylie;
+    setInput(restoredText);
+    setSegmenter(initialPassage.segmenter);
+    onClearInitialPassage?.();
+    if (restoredText.trim()) {
+      void runAnalysis(restoredText, selectedDicts, {segmenter: initialPassage.segmenter});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPassage]);
 
   const allSelected = selectedDicts.length === ALL_LEXICONS.length;
 
@@ -1372,7 +1381,7 @@ export function PhraseReaderView({
                 {isAdmin && analysis && !saveDraft && (
                   <div className="pt-4 border-t border-stone-200/80 dark:border-stone-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E655D] dark:text-[#A8A095]">
                     <span>
-                      Click any dashed green term above to save words absent from the four built-in dictionaries.
+                      Click any dashed green term above to save words absent from the built-in dictionaries.
                     </span>
                     <button
                       type="button"
@@ -1423,7 +1432,7 @@ export function PhraseReaderView({
                 Save to Dharmamitra
               </span>
               <span className="text-[#6E655D] dark:text-[#A8A095] hidden sm:inline">
-                · Only terms absent from all four built-in dictionaries can be saved
+                · Only terms absent from the built-in dictionaries can be saved
               </span>
             </div>
             <button
@@ -1514,6 +1523,12 @@ export function PhraseReaderView({
               rankingMode={rankingMode}
               onRankingModeChange={setRankingMode}
               bookmarkedSet={bookmarkedSet}
+              isPassageSaved={Boolean(
+                savedPassageIds?.has(analysis.original.trim())
+              )}
+              onToggleSavePassage={
+                onToggleSavePassage ? () => onToggleSavePassage(analysis) : undefined
+              }
               isAdmin={isAdmin}
               refreshKey={dmRefreshKey}
               onOpenInDictionary={onOpenInDictionary}
@@ -1645,6 +1660,26 @@ export function PhraseReaderView({
                       Lexicon
                     </button>
                   </div>
+                )}
+                {onToggleSavePassage && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleSavePassage(analysis)}
+                    className={`inline-flex items-center gap-1 text-xs transition-colors cursor-pointer ${
+                      savedPassageIds?.has(analysis.original.trim())
+                        ? 'text-[#8B261D] dark:text-[#E28376]'
+                        : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#8B261D] dark:hover:text-[#E28376]'
+                    }`}
+                  >
+                    {savedPassageIds?.has(analysis.original.trim()) ? (
+                      <BookmarkCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <Bookmark className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {savedPassageIds?.has(analysis.original.trim()) ? 'Saved' : 'Save'}
+                    </span>
+                  </button>
                 )}
                 <span className="text-xs text-[#6E655D] dark:text-[#A8A095] tabular-nums">
                   {analysis.exactMatch && wordCount === 1
@@ -1841,6 +1876,29 @@ export function PhraseReaderView({
                         {selectedSegment.domainCategory
                           ? `84000 ${selectedSegment.domainCategory}`
                           : 'Buddhist term'}
+                      </span>
+                    </>
+                  )}
+                  {selectedSegment.grammarAnalysis?.grammaticalFunction && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        title={
+                          selectedSegment.grammarAnalysis.rule
+                            ? `Rule: ${selectedSegment.grammarAnalysis.rule}`
+                            : undefined
+                        }
+                        className="text-[#2F5D50] dark:text-[#7EB8A6]"
+                      >
+                        {selectedSegment.grammarAnalysis.grammaticalFunction}
+                      </span>
+                    </>
+                  )}
+                  {selectedSegment.sentenceBoundaryAfter && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#8B261D] dark:text-[#E28376] font-medium">
+                        Sentence end
                       </span>
                     </>
                   )}

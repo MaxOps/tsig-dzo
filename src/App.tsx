@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Github, PanelLeft, Search, X} from 'lucide-react';
 import type {
   ActiveView,
+  AnalyzeResponse,
   AuthStatus,
   DictFilter,
   EntryDetail,
@@ -9,6 +10,7 @@ import type {
   LexiconMeta,
   SavedBookmark,
   SavedExplanation,
+  SavedPassage,
   ScriptDisplay,
   SearchResponse,
 } from './types';
@@ -18,10 +20,12 @@ import {
   loadBookmarks,
   loadRecentTerms,
   loadSavedExplanations,
+  loadSavedPassages,
   loadTheme,
   saveBookmarks,
   saveRecentTerms,
   saveSavedExplanations,
+  saveSavedPassages,
   saveTheme,
 } from './lib/storage';
 import {EntryCanvas} from './components/EntryCanvas';
@@ -62,7 +66,11 @@ export default function App() {
   const [savedExplanations, setSavedExplanations] = useState<SavedExplanation[]>(() =>
     loadSavedExplanations()
   );
+  const [savedPassages, setSavedPassages] = useState<SavedPassage[]>(() =>
+    loadSavedPassages()
+  );
   const [explanationToOpen, setExplanationToOpen] = useState<SavedExplanation | null>(null);
+  const [passageToOpen, setPassageToOpen] = useState<SavedPassage | null>(null);
   const [recentTerms, setRecentTerms] = useState<string[]>(() => loadRecentTerms());
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -103,6 +111,10 @@ export default function App() {
   }, [savedExplanations]);
 
   useEffect(() => {
+    saveSavedPassages(savedPassages);
+  }, [savedPassages]);
+
+  useEffect(() => {
     saveRecentTerms(recentTerms);
   }, [recentTerms]);
 
@@ -114,6 +126,11 @@ export default function App() {
   const savedExplanationIds = useMemo(
     () => new Set(savedExplanations.map((ex) => ex.id)),
     [savedExplanations]
+  );
+
+  const savedPassageIds = useMemo(
+    () => new Set(savedPassages.map((p) => p.id)),
+    [savedPassages]
   );
 
   const {scopedEntry, scopedEntryMissing} = useMemo<{
@@ -229,7 +246,7 @@ export default function App() {
         setMissingTerm(err.wylie || wylie);
         setEntryError(
           err.error ||
-            'No exact entry found in Rangjung Yeshe, Ives Waldo, 84000, or Tshig Mdzod Chen Mo.'
+            'No exact entry found in Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, Verbinator, or Dharmamitra.'
         );
       } else {
         const data: EntryDetail = await resp.json();
@@ -518,6 +535,47 @@ export default function App() {
     setExplanationToOpen(null);
   }, []);
 
+  const handleToggleSavePassage = (analysis: AnalyzeResponse) => {
+    const id = analysis.original.trim();
+    if (!id) return;
+    const words = analysis.segments.filter((s) => !s.isPunctuation);
+    const matched = words.filter((s) => s.found).length;
+    setSavedPassages((prev) => {
+      if (prev.some((p) => p.id === id)) {
+        return prev.filter((p) => p.id !== id);
+      }
+      const next: SavedPassage = {
+        id,
+        original: analysis.original,
+        tibetan: analysis.fullTibetan,
+        wylie: analysis.normalizedWylie,
+        segmenter: analysis.segmenter === 'actib' ? 'actib' : 'dp',
+        segmentCount: words.length,
+        matchedCount: matched,
+        note: '',
+        savedAt: new Date().toISOString(),
+      };
+      return [next, ...prev];
+    });
+  };
+
+  const handleRemovePassage = (id: string) => {
+    setSavedPassages((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleUpdatePassageNote = (id: string, note: string) => {
+    setSavedPassages((prev) => prev.map((p) => (p.id === id ? {...p, note} : p)));
+  };
+
+  const handleOpenPassage = (item: SavedPassage) => {
+    setPassageToOpen(item);
+    setActiveView('reader');
+  };
+
+  const handleClearInitialPassage = useCallback(() => {
+    setPassageToOpen(null);
+  }, []);
+
   const handleUpdateNote = (wylie: string, note: string) => {
     setBookmarks((prev) =>
       prev.map((b) => (b.wylie === wylie ? {...b, note} : b))
@@ -630,7 +688,7 @@ export default function App() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search Wylie (rig pa), Tibetan Unicode (རིག་པ), or English (emptiness)…"
-                  aria-label="Search Rangjung Yeshe, Ives Waldo, 84000, and Tshig Mdzod Chen Mo dictionaries"
+                  aria-label="Search Rangjung Yeshe, Ives Waldo, 84000, Tshig Mdzod Chen Mo, and Verbinator dictionaries"
                   className="flex-1 min-w-0 py-3.5 text-[16px] bg-transparent border-0 text-[#1C1917] dark:text-[#F2EFE9] placeholder:text-[#8A8076] dark:placeholder:text-[#78716C] focus:outline-none"
                 />
                 <LexiconSourcePill value={dictFilter} onChange={setDictFilter} />
@@ -706,7 +764,7 @@ export default function App() {
                       <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
                         {meta.sharedHeadwords.toLocaleString()}
                       </span>{' '}
-                      in all four
+                      in all four core lexicons
                     </span>
                   ) : (
                     <>
@@ -753,7 +811,7 @@ export default function App() {
                         <span className="font-medium text-[#44403C] dark:text-[#D6CFC5]">
                           {meta.sharedHeadwords.toLocaleString()}
                         </span>{' '}
-                        in all four
+                        in core four
                       </span>
                     </>
                   )}
@@ -985,8 +1043,11 @@ export default function App() {
             scriptDisplay={scriptDisplay}
             bookmarkedSet={bookmarkedSet}
             savedExplanationIds={savedExplanationIds}
+            savedPassageIds={savedPassageIds}
             initialExplanation={explanationToOpen}
+            initialPassage={passageToOpen}
             onClearInitialExplanation={handleClearInitialExplanation}
+            onClearInitialPassage={handleClearInitialPassage}
             onOpenInDictionary={(wylie) => {
               setQuery(wylie);
               if (dictFilter !== 'all') {
@@ -996,6 +1057,7 @@ export default function App() {
             }}
             onToggleBookmark={handleToggleBookmark}
             onToggleSaveExplanation={handleToggleSaveExplanation}
+            onToggleSavePassage={handleToggleSavePassage}
             onCustomEntriesChanged={refreshMetaCount}
             isAdmin={authStatus.authenticated}
             onRequireAdmin={() => handleOpenAdminModal()}
@@ -1017,13 +1079,17 @@ export default function App() {
           <SavedView
             bookmarks={bookmarks}
             savedExplanations={savedExplanations}
+            savedPassages={savedPassages}
             scriptDisplay={scriptDisplay}
             onSelectTerm={(wylie) => selectTerm(wylie, {switchToDictionary: true})}
             onOpenExplanation={handleOpenExplanation}
+            onOpenPassage={handleOpenPassage}
             onRemoveBookmark={handleRemoveBookmark}
             onUpdateNote={handleUpdateNote}
             onRemoveExplanation={handleRemoveExplanation}
             onUpdateExplanationNote={handleUpdateExplanationNote}
+            onRemovePassage={handleRemovePassage}
+            onUpdatePassageNote={handleUpdatePassageNote}
           />
         )}
 

@@ -32,6 +32,8 @@ interface DesktopPhraseScannerProps {
   rankingMode: 'contextual' | 'lexicon';
   onRankingModeChange: (mode: 'contextual' | 'lexicon') => void;
   bookmarkedSet: Set<string>;
+  isPassageSaved?: boolean;
+  onToggleSavePassage?: () => void;
   isAdmin: boolean;
   refreshKey?: number;
   onOpenInDictionary: (wylie: string) => void;
@@ -188,6 +190,8 @@ export function DesktopPhraseScanner({
   rankingMode,
   onRankingModeChange,
   bookmarkedSet,
+  isPassageSaved = false,
+  onToggleSavePassage,
   isAdmin,
   refreshKey = 0,
   onOpenInDictionary,
@@ -471,6 +475,24 @@ export function DesktopPhraseScanner({
               </button>
             </div>
           )}
+          {onToggleSavePassage && (
+            <button
+              type="button"
+              onClick={onToggleSavePassage}
+              className={`inline-flex items-center gap-1 text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isPassageSaved
+                  ? 'text-[#8B261D] dark:text-[#E28376]'
+                  : 'text-[#6E655D] dark:text-[#A8A095] hover:text-[#8B261D] dark:hover:text-[#E28376]'
+              }`}
+            >
+              {isPassageSaved ? (
+                <BookmarkCheck className="w-3.5 h-3.5" />
+              ) : (
+                <Bookmark className="w-3.5 h-3.5" />
+              )}
+              <span>{isPassageSaved ? 'Saved' : 'Save passage'}</span>
+            </button>
+          )}
           {foundRowIds.length > 0 && (
             <button
               type="button"
@@ -493,7 +515,7 @@ export function DesktopPhraseScanner({
       {/* Rows */}
       <div className="divide-y divide-stone-200/80 dark:divide-stone-800/80">
         {rows.map((row) => {
-          const {seg, isExact, isAlternative} = row;
+          const {seg, isExact} = row;
           const key = seg.wylie.trim().toLowerCase();
           const rawEntry = entriesMap[key] ?? null;
           const scoped = rawEntry ? scopeEntry(rawEntry, activeSet) : null;
@@ -547,11 +569,6 @@ export function DesktopPhraseScanner({
                       Exact phrase match
                     </div>
                   )}
-                  {/* {isAlternative && (
-                    <div className="text-[10.5px] font-medium tracking-wide text-[#5B3E6B] dark:text-[#C9A7DB] mb-1">
-                      Alternate phrase grouping
-                    </div>
-                  )} */}
                   {scriptDisplay !== 'wylie' && seg.tibetan && (
                     <div className="font-tibetan text-[21px] leading-[1.4] text-[#1C1917] dark:text-[#F2EFE9] wrap-break-word">
                       {seg.tibetan}
@@ -653,6 +670,32 @@ export function DesktopPhraseScanner({
                         key: 'domain',
                         text: catLabel,
                         className: 'text-[#1E3A5F] dark:text-[#93B5E1]',
+                      });
+                    }
+                    const selPos = seg.grammarAnalysis?.selectedPos;
+                    if (
+                      selPos &&
+                      selPos !== 'unknown' &&
+                      selPos !== 'particle' &&
+                      !(selPos === 'verb' && activeSet.has('verb') && seg.verbInfo) &&
+                      !(selPos === 'negation' && seg.morphology?.kind === 'negation') &&
+                      !(selPos === 'nominalizer' && seg.morphology?.kind === 'nominalizer')
+                    ) {
+                      cues.push({
+                        key: `pos-${selPos}`,
+                        text: selPos.charAt(0).toUpperCase() + selPos.slice(1),
+                        className: 'text-[#2F5D50] dark:text-[#7EB8A6]',
+                        title: seg.grammarAnalysis?.grammaticalFunction || `Grammar POS: ${selPos}`,
+                      });
+                    }
+                    if (seg.sentenceBoundaryAfter) {
+                      cues.push({
+                        key: 'boundary',
+                        text: 'Sentence end',
+                        className: 'text-[#8B261D] dark:text-[#E28376] font-medium',
+                        title: seg.sentenceBoundaryRule
+                          ? `Boundary rule: ${seg.sentenceBoundaryRule}`
+                          : 'Detected sentence boundary',
                       });
                     }
                     if (cues.length === 0) return null;
@@ -1119,6 +1162,50 @@ export function DesktopPhraseScanner({
                         </>
                       )}
 
+                      {/* Grammar analysis details */}
+                      {(seg.grammarAnalysis?.grammaticalFunction ||
+                        seg.grammarAnalysis?.rule ||
+                        (seg.grammarAnalysis?.posCandidates &&
+                          seg.grammarAnalysis.posCandidates.length > 0) ||
+                        seg.sentenceBoundaryAfter) && (
+                        <div className="grid grid-cols-[minmax(190px,240px)_minmax(0,1fr)] xl:grid-cols-[minmax(210px,265px)_minmax(0,1fr)] gap-x-6 items-start pt-4 border-t border-stone-200/70 dark:border-stone-800/70 text-xs">
+                          <div className="font-medium text-[#2F5D50] dark:text-[#7EB8A6]">
+                            Grammar analysis
+                            {seg.grammarAnalysis?.confidence && (
+                              <span className="ml-1.5 font-normal text-[#6E655D] dark:text-[#A8A095]">
+                                ({seg.grammarAnalysis.confidence})
+                              </span>
+                            )}
+                          </div>
+                          <div className="space-y-1 text-[#44403C] dark:text-[#D6CFC5]">
+                            {seg.grammarAnalysis?.grammaticalFunction && (
+                              <div>{seg.grammarAnalysis.grammaticalFunction}</div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6E655D] dark:text-[#A8A095]">
+                              {seg.grammarAnalysis?.posCandidates &&
+                                seg.grammarAnalysis.posCandidates.length > 0 && (
+                                  <span>
+                                    POS:{' '}
+                                    {seg.grammarAnalysis.selectedPos ??
+                                      seg.grammarAnalysis.posCandidates.join(' / ')}
+                                  </span>
+                                )}
+                              {seg.grammarAnalysis?.rule && (
+                                <span>
+                                  · Rule: <span className="font-mono-ref">{seg.grammarAnalysis.rule}</span>
+                                </span>
+                              )}
+                              {seg.sentenceBoundaryAfter && (
+                                <span className="text-[#8B261D] dark:text-[#E28376]">
+                                  · Sentence boundary
+                                  {seg.sentenceBoundaryRule ? ` (${seg.sentenceBoundaryRule})` : ''}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                       {/* Footer action row inside expanded panel */}
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-stone-200/80 dark:border-stone-800/80 text-xs">
                         <div className="flex items-center gap-4">
@@ -1166,6 +1253,33 @@ export function DesktopPhraseScanner({
           );
         })}
       </div>
+      {analysis.alternativeHeadwords && analysis.alternativeHeadwords.length > 0 && (
+        <details className="border-t border-stone-200 dark:border-stone-800 px-6 py-3 bg-[#FBF9F5]/50 dark:bg-[#141210]/40 rounded-b-md">
+          <summary className="text-xs font-medium text-[#6E655D] dark:text-[#A8A095] hover:text-[#1C1917] dark:hover:text-[#F2EFE9] cursor-pointer select-none">
+            Alternate dictionary groupings ({analysis.alternativeHeadwords.length})
+          </summary>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {analysis.alternativeHeadwords.map((alt) => (
+              <button
+                key={alt.wylie}
+                type="button"
+                onClick={() => onOpenInDictionary(alt.wylie)}
+                title={alt.ryPreview || alt.iwPreview || alt.e84Preview || alt.tcmPreview || alt.verbPreview || alt.dmPreview || alt.wylie}
+                className="inline-flex items-baseline gap-1.5 px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1B1815] text-xs hover:border-[#8B261D]/50 dark:hover:border-[#D97062]/50 transition-colors cursor-pointer"
+              >
+                {scriptDisplay !== 'wylie' && alt.tibetan && (
+                  <span className="font-tibetan text-[15px] text-[#1C1917] dark:text-[#F2EFE9]">
+                    {alt.tibetan}
+                  </span>
+                )}
+                {scriptDisplay !== 'tibetan' && (
+                  <span className="text-[#57534E] dark:text-[#C8C0B4]">{alt.wylie}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
     </section>
   );
 }
